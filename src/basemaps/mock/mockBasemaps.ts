@@ -1,7 +1,7 @@
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType, type CatalogResourceLayerSource, type PersistedBasemap } from '@map-colonies/app-shared';
 
-const MOCK_CATALOG_PRODUCT = { productId: 'MADRID_HEXAGON', productType: ProductType.ORTHOPHOTO } as const;
+const MOCK_CATALOG_PRODUCT = { productId: 'AYOSH_SOUTH_Z19', productType: ProductType.ORTHOPHOTO } as const;
 
 const MOCK_THUMBNAIL = {
   url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAAw0lEQVR42u3RMQEAAAzCMPyrQSIytiOV0KQ6LRYAACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAAAEAAAAgBAAAAIAAABACAAAAQAgAB8aFsnB72+Q3bTAAAAAElFTkSuQmCC',
@@ -18,7 +18,7 @@ const CATALOG_SOURCE: CatalogResourceLayerSource = {
 const UNKNOWN_CATALOG_SOURCE: CatalogResourceLayerSource = {
   type: SourceType.CATALOG_RESOURCE,
   domain: Domain.RASTER,
-  uniqueness: { productId: 'Unknown_Mock_Product', productType: MOCK_CATALOG_PRODUCT.productType },
+  uniqueness: { productId: 'NOT_EXISTING_LAYER', productType: MOCK_CATALOG_PRODUCT.productType },
 };
 
 const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
@@ -39,11 +39,12 @@ const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
             protocol: 'XYZ',
             name: 'OpenStreetMap Standard',
             url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            attribution: '© OpenStreetMap contributors',
+            extras: { attribution: '© OpenStreetMap contributors' },
           },
         },
       },
       { id: 'layer-01-02', order: 1, opacity: 1, shouldBeUsedInModelDraping: true, source: CATALOG_SOURCE },
+      { id: 'layer-01-03', order: 2, opacity: 1, shouldBeUsedInModelDraping: true, source: UNKNOWN_CATALOG_SOURCE },
     ],
   },
   {
@@ -90,7 +91,7 @@ const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
             protocol: 'XYZ',
             name: 'OpenTopoMap',
             url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-            attribution: '© OpenTopoMap contributors',
+            extras: { attribution: '© OpenTopoMap contributors' },
           },
         },
       },
@@ -113,7 +114,7 @@ const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
             protocol: 'XYZ',
             name: 'CartoDB Positron',
             url: 'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-            attribution: '© OpenStreetMap contributors © CARTO',
+            extras: { attribution: '© OpenStreetMap contributors © CARTO' },
           },
         },
       },
@@ -136,7 +137,7 @@ const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
             protocol: 'XYZ',
             name: 'CartoDB Dark Matter',
             url: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-            attribution: '© OpenStreetMap contributors © CARTO',
+            extras: { attribution: '© OpenStreetMap contributors © CARTO' },
           },
         },
       },
@@ -159,7 +160,7 @@ const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
             protocol: 'XYZ',
             name: 'Esri World Street Map',
             url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-            attribution: 'Esri and its data providers',
+            extras: { attribution: 'Esri and its data providers' },
           },
         },
       },
@@ -183,7 +184,7 @@ const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
             protocol: 'XYZ',
             name: 'Esri World Imagery',
             url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-            attribution: 'Esri and its data providers',
+            extras: { attribution: 'Esri and its data providers' },
           },
         },
       },
@@ -290,10 +291,12 @@ const MOCK_PERSISTED_BASEMAPS: PersistedBasemap[] = [
             protocol: 'WMTS',
             name: 'Sample WMTS Layer',
             url: 'https://example.com/geoserver/gwc/service/wmts',
-            layer: 'workspace:sample_layer',
-            matrixSet: 'EPSG:3857',
-            format: 'image/png',
-            style: 'default',
+            extras: {
+              layer: 'workspace:sample_layer',
+              matrixSet: 'EPSG:3857',
+              format: 'image/png',
+              style: 'default',
+            },
           },
         },
       },

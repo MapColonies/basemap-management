@@ -9,6 +9,6 @@
       "@openapi": ["src/openapi"]
     }
   },
-  "include": ["src", "tests", "openapi"],
+  "include": ["src", "tests", "openapi", "scripts"],
   "exclude": ["node_modules", "dist"]
 }

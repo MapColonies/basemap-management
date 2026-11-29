@@ -111,13 +111,13 @@ describe('validateBasemapWriteInput', () => {
     expect(() => validateBasemapWriteInput(input)).toThrow(/url/);
   });
 
-  it('accepts EXTERNAL details carrying additional provider-specific keys', () => {
+  it('accepts EXTERNAL details carrying additional provider-specific keys under extras', () => {
     const input = baseInput();
     input.layers[1] = {
       ...layerAt(input, 1),
       source: {
         type: SourceType.EXTERNAL,
-        details: { protocol: 'WMTS', name: 'n', url: 'https://example.com', layer: 'ortho', matrixSet: 'EPSG:3857' },
+        details: { protocol: 'WMTS', name: 'n', url: 'https://example.com', extras: { layer: 'ortho', matrixSet: 'EPSG:3857' } },
       },
     };
 
@@ -128,13 +128,15 @@ describe('validateBasemapWriteInput', () => {
     const input = baseInput();
     input.layers[1] = { ...layerAt(input, 1), id: layerAt(input, 0).id };
 
-    expect(() => validateBasemapWriteInput(input)).toThrow(/duplicate layer id/);
+    expect(() => validateBasemapWriteInput(input)).toThrow(`duplicate layer id "${layerAt(input, 0).id}" (layers at positions 0, 1)`);
   });
 
   it('rejects duplicate layer orders', () => {
     const input = baseInput();
     input.layers[1] = { ...layerAt(input, 1), order: layerAt(input, 0).order };
 
-    expect(() => validateBasemapWriteInput(input)).toThrow(/duplicate layer order/);
+    expect(() => validateBasemapWriteInput(input)).toThrow(
+      `duplicate layer order ${layerAt(input, 0).order} (layers "${layerAt(input, 0).id}", "${layerAt(input, 1).id}")`
+    );
   });
 });
