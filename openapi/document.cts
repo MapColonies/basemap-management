@@ -3,26 +3,45 @@
  * Builds openapi3.yaml from the Zod schemas that actually validate requests and persisted data
  * (`@map-colonies/app-shared`), using only the public API of `@asteasolutions/zod-to-openapi`.
  *
- * This is a CommonJS TypeScript module run by plain Node (native type stripping - no tsx, no build).
- * It must stay CommonJS: `@map-colonies/app-shared` is CommonJS and therefore uses zod's CommonJS
- * build. An ES module here would import zod's ES build - a second, unpatched copy of every Zod class.
+ * This is a CommonJS TypeScript module run by plain Node (native type stripping - no tsx, no build), as
+ * are the one-file-per-component schema modules under `./schemas` that this one orchestrates. It must
+ * stay CommonJS: `@map-colonies/app-shared` is CommonJS and therefore uses zod's CommonJS build. An ES
+ * module here would import zod's ES build - a second, unpatched copy of every Zod class.
  *
  * How `$ref`s are produced without touching library internals:
  * `registry.register(name, schema)` returns a *copy* of `schema` that carries the component name. The
  * app-shared compositions (e.g. `BasemapWriteInputSchema.layers[].source`) were built from the
- * un-named originals, so they would be inlined. At each composition joint we therefore re-compose
- * with `.extend()` / `z.discriminatedUnion()`, replacing only the nested field with its registered copy.
- * Every validation rule still comes from app-shared; `assertSchemasEquivalent` proves at generation
- * time that each composed schema is identical to the app-shared schema it stands for.
+ * un-named originals, so they would be inlined. Each schema module under `./schemas` therefore re-composes
+ * its one component with `.extend()` / `z.discriminatedUnion()`, replacing only the nested field with its
+ * registered copy (received as a parameter, from whichever earlier module produced it) - `registerSchemas()`
+ * below is the composition root that calls them bottom-up and threads the results through. Every
+ * validation rule still comes from app-shared; `assertSchemasEquivalent` proves at generation time that
+ * each composed schema is identical to the app-shared schema it stands for - `registerJoint()` (passed to
+ * every schema module as part of `RegisterContext`) records that (composed, reference) pair itself, so a
+ * new joint can't be added to the document without also being checked. Only genuine leaves (a registered
+ * copy of an app-shared schema with no nested field replaced) skip this and use plain `register()`
+ * instead, since there is nothing in them that could have drifted from what they're a copy of.
  */
 import type * as ZodToOpenApi from '@asteasolutions/zod-to-openapi';
-import type * as AppShared from '@map-colonies/app-shared';
-import type * as WmtsClient from '@map-colonies/wmts-client';
 import type * as JsYaml from 'js-yaml';
 import type * as Prettier from 'prettier';
 import type * as Zod from 'zod';
-import type * as CatalogTypes from '../src/basemaps/models/catalogTypes';
-import type * as ImportReviewSchemas from '../src/basemaps/models/importReview.schema';
+import type { RegisterContext } from './schemas/types.cts';
+import type { BasemapModule } from './schemas/basemap.cts';
+import type { BasemapLayerInputModule } from './schemas/basemapLayerInput.cts';
+import type { BasemapLayerOutputModule } from './schemas/basemapLayerOutput.cts';
+import type { BasemapLayerSourceInputModule } from './schemas/basemapLayerSourceInput.cts';
+import type { BasemapLayerSourceOutputModule } from './schemas/basemapLayerSourceOutput.cts';
+import type { BasemapThumbnailModule } from './schemas/basemapThumbnail.cts';
+import type { BasemapWriteInputModule } from './schemas/basemapWriteInput.cts';
+import type { CapabilityModule } from './schemas/capability.cts';
+import type { CatalogResourceLayerSourceModule } from './schemas/catalogResourceLayerSource.cts';
+import type { ExternalLayerDetailsModule } from './schemas/externalLayerDetails.cts';
+import type { ExternalLayerSourceModule } from './schemas/externalLayerSource.cts';
+import type { ImportReviewModule } from './schemas/importReview.cts';
+import type { LayerRasterRecordModule } from './schemas/layerRasterRecord.cts';
+import type { RasterUniquenessModule } from './schemas/rasterUniqueness.cts';
+import type { RoleFlagsModule } from './schemas/roleFlags.cts';
 
 type OpenAPIRegistryType = ZodToOpenApi.OpenAPIRegistry;
 type RouteConfig = ZodToOpenApi.RouteConfig;
@@ -30,11 +49,22 @@ type ZodTypeAny = Zod.ZodTypeAny;
 
 const { z } = require('zod') as typeof Zod;
 const { extendZodWithOpenApi, OpenAPIRegistry, OpenApiGeneratorV3 } = require('@asteasolutions/zod-to-openapi') as typeof ZodToOpenApi;
-const shared = require('@map-colonies/app-shared') as typeof AppShared;
-const { CapabilityWMTSSchema } = require('@map-colonies/wmts-client') as typeof WmtsClient;
-const { LayerRasterRecordSchema } = require('../src/basemaps/models/catalogTypes.ts') as typeof CatalogTypes;
-const { ImportReviewBaseSchema, ImportReviewRoleConflictSchema } =
-  require('../src/basemaps/models/importReview.schema.ts') as typeof ImportReviewSchemas;
+const { registerCapability } = require('./schemas/capability.cts') as CapabilityModule;
+const { registerProtocol, registerExternalLayerDetails } = require('./schemas/externalLayerDetails.cts') as ExternalLayerDetailsModule;
+const { registerRasterUniqueness } = require('./schemas/rasterUniqueness.cts') as RasterUniquenessModule;
+const { registerBasemapThumbnail } = require('./schemas/basemapThumbnail.cts') as BasemapThumbnailModule;
+const { registerLayerRasterRecord } = require('./schemas/layerRasterRecord.cts') as LayerRasterRecordModule;
+const { registerDomain, registerCatalogResourceLayerSource } =
+  require('./schemas/catalogResourceLayerSource.cts') as CatalogResourceLayerSourceModule;
+const { registerExternalLayerSource } = require('./schemas/externalLayerSource.cts') as ExternalLayerSourceModule;
+const { registerBasemapLayerSourceInput } = require('./schemas/basemapLayerSourceInput.cts') as BasemapLayerSourceInputModule;
+const { registerBasemapLayerInput } = require('./schemas/basemapLayerInput.cts') as BasemapLayerInputModule;
+const { getRoleFlags } = require('./schemas/roleFlags.cts') as RoleFlagsModule;
+const { registerBasemapWriteInput } = require('./schemas/basemapWriteInput.cts') as BasemapWriteInputModule;
+const { registerBasemapLayerSourceOutput } = require('./schemas/basemapLayerSourceOutput.cts') as BasemapLayerSourceOutputModule;
+const { registerBasemapLayerOutput } = require('./schemas/basemapLayerOutput.cts') as BasemapLayerOutputModule;
+const { registerBasemap } = require('./schemas/basemap.cts') as BasemapModule;
+const { registerImportReview } = require('./schemas/importReview.cts') as ImportReviewModule;
 
 extendZodWithOpenApi(z);
 
@@ -61,125 +91,47 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
   const register = <T extends ZodTypeAny>(name: string, schema: T, description?: string): T =>
     registry.register(name, description === undefined ? schema : schema.openapi({ description }));
 
-  // leaves: registered copies of the app-shared schemas, unchanged
-  const capability = register('capability', CapabilityWMTSSchema, 'MapProxy WMTS capability of a catalog layer.');
-  const uniqueness = register(
-    'rasterUniqueness',
-    shared.RasterUniquenessSchema,
-    'Identifies a raster catalog product. This is also the persisted/portable identity - there is no environment-specific id. Both fields are optional: a missing, empty or unknown value is accepted and the layer is returned with status UNRESOLVED.'
-  );
-  const details = register(
-    'externalLayerDetails',
-    // `extras` is `z.object({}).passthrough()` in app-shared: zod-to-openapi only emits
-    // `additionalProperties` for an explicit `.catchall()`, never for `.passthrough()`, so left as-is it
-    // would document `extras` as a closed object (openapi-typescript then generates `Record<string, never>`,
-    // which can't hold the real passthrough value). Tagged explicitly here instead of changing app-shared's
-    // validator; `findFirstDifference`'s `additionalProperties` default-to-`true` normalization is what lets
-    // this still pass `assertSchemasEquivalent`.
-    shared.ExternalLayerDetailsSchema.extend({
-      extras: shared.ExternalLayerDetailsSchema.shape.extras.openapi({ additionalProperties: true }),
-    }),
-    'Configuration for an externally-served layer. `protocol`/`name`/`url` are the only fields this service interprets; additional provider-specific keys are accepted and stored as-is. `protocol` must be one of the shared imagery protocols (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS); that list is enforced by the service at request-validation time.'
-  );
-  const thumbnail = register(
-    'basemapThumbnail',
-    shared.BasemapThumbnailSchema,
-    'A persisted thumbnail reference. The binary image itself lives in data-service (uploaded via catalog-web-app-bff); only its URL is part of the Basemap configuration.'
-  );
+  // Every joint records its (composed, reference) pair here instead of a hand-maintained list at the end,
+  // so a new named component can't be added to the document without also being proven faithful to the
+  // Zod schema it stands for.
+  const equivalences: SchemaEquivalence[] = [];
+  const registerJoint = <T extends ZodTypeAny>(name: string, composed: T, reference: ZodTypeAny, description?: string): T => {
+    equivalences.push({ name, composed, reference });
+    return register(name, composed, description);
+  };
 
-  // joints: the app-shared object, with only the nested field replaced by its registered copy
-  const catalogSource = register(
-    'catalogResourceLayerSource',
-    shared.CatalogResourceLayerSourceSchema.extend({ uniqueness }),
-    'A catalog resource reference, as accepted by POST/PUT, persisted and exported.'
-  );
-  // kept untagged (not `externalSource` itself) so the output branch below can `.extend()` it too without
-  // triggering zod-to-openapi's `allOf: [$ref, ...]` wrapping, which only `.extend()`ing an already-registered
-  // schema produces - `assertSchemasEquivalent`'s `resolveSchema` only collapses a single-member allOf.
-  const externalLayerSourceShape = shared.ExternalLayerSourceSchema.extend({ details });
-  const externalSource = register(
-    'externalLayerSource',
+  // Composition root: each call is one schema module's `register*()` function (see `./schemas`), given
+  // only the `RegisterContext` and whichever earlier results it needs, bottom-up. The call order below
+  // *is* the dependency graph - reading it top to bottom tells you how the document is built.
+  const ctx: RegisterContext = { register, registerJoint };
+
+  const capability = registerCapability(ctx);
+  const protocol = registerProtocol(ctx);
+  const domain = registerDomain(ctx);
+  const uniqueness = registerRasterUniqueness(ctx);
+  const thumbnail = registerBasemapThumbnail(ctx);
+  const layerRasterRecord = registerLayerRasterRecord(ctx);
+
+  const { catalogSource, catalogResourceLayerSourceShape } = registerCatalogResourceLayerSource(ctx, domain, uniqueness);
+  const details = registerExternalLayerDetails(ctx, protocol);
+  const { externalSource, externalLayerSourceShape } = registerExternalLayerSource(ctx, details);
+  const sourceInput = registerBasemapLayerSourceInput(ctx, catalogSource, externalSource);
+  const layerInput = registerBasemapLayerInput(ctx, sourceInput);
+  const roleFlags = getRoleFlags();
+  const writeInput = registerBasemapWriteInput(ctx, roleFlags, thumbnail, layerInput);
+
+  const sourceOutput = registerBasemapLayerSourceOutput(
+    ctx,
+    catalogResourceLayerSourceShape,
     externalLayerSourceShape,
-    'An externally-served layer (not a catalog resource), as accepted by POST/PUT, persisted and exported.'
+    layerRasterRecord,
+    capability
   );
-  const sourceInput = register(
-    'basemapLayerSourceInput',
-    z.discriminatedUnion('type', [catalogSource, externalSource]),
-    "A Basemap layer's source, as accepted by POST/PUT."
-  );
-  // field documentation: `.describe()` returns a copy with the same checks (the guard verifies that)
-  const writeShape = shared.BasemapWriteInputSchema.shape;
-  const roleFlags = {
-    isCurrent: writeShape.isCurrent.describe('At most one Basemap may have isCurrent=true. Default for the Cesium map viewer.'),
-    isForPreview: writeShape.isForPreview.describe(
-      'At most one Basemap may have isForPreview=true. Default for OpenLayers preview viewers. Independent of isCurrent.'
-    ),
-  };
-  const layerInput = register(
-    'basemapLayerInput',
-    shared.BasemapLayerInputSchema.extend({
-      shouldBeUsedInModelDraping: shared.BasemapLayerInputSchema.shape.shouldBeUsedInModelDraping.describe(
-        'Only meaningful for layer sources eligible for 3D model draping. Omitted entirely for ineligible sources - never sent as false/disabled.'
-      ),
-      source: sourceInput,
-    })
-  );
-  const writeInput = register(
-    'basemapWriteInput',
-    shared.BasemapWriteInputSchema.extend({ ...roleFlags, thumbnail, layers: z.array(layerInput) }),
-    'Same shape as a persisted Basemap, minus the server-assigned id. Catalog layer sources are references (no status, layer or capabilities).'
-  );
+  const { layerOutput, layerOutputReference } = registerBasemapLayerOutput(ctx, sourceOutput, capability);
+  const basemap = registerBasemap(ctx, roleFlags, thumbnail, layerOutput);
+  const importReview = registerImportReview(ctx, layerOutput, layerOutputReference);
 
-  // output: the app-shared factory builds the layer (its 3-branch source union stays inline). Its EXTERNAL
-  // branch nests the same raw, untagged `ExternalLayerDetailsSchema` the input side's `externalSource` joint
-  // already corrects (see `details` above) - the factory has no parameter for that, so only that one branch
-  // is rebuilt from the registered `externalSource`; the two CATALOG_RESOURCE branches are unaffected and
-  // reused from the factory as-is.
-  type SourceOutputUnion = Zod.ZodUnion<[ZodTypeAny, ZodTypeAny, ZodTypeAny]>;
-  const [resolvedCatalogOutput, unresolvedCatalogOutput] = (
-    shared.createBasemapLayerSourceOutputSchema(LayerRasterRecordSchema, capability) as unknown as SourceOutputUnion
-  ).options;
-  const resolvedStatus = z.literal(shared.ResourceResolutionStatus.RESOLVED);
-  const layerOutputReference = shared.createBasemapLayerOutputSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
-  const layerOutput = register(
-    'basemapLayerOutput',
-    (shared.createBasemapLayerOutputSchema(LayerRasterRecordSchema, capability) as unknown as z.AnyZodObject).extend({
-      source: z.union([resolvedCatalogOutput, unresolvedCatalogOutput, externalLayerSourceShape.extend({ status: resolvedStatus })]),
-    }),
-    'A Basemap layer as returned by reads, write responses and the import review. A catalog source is RESOLVED only when both the catalog record and its map server capability were found (layer and capabilities are then set); otherwise it is UNRESOLVED and layer and capabilities are null. External sources are always RESOLVED.'
-  );
-  const basemapReference = shared.createBasemapSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
-  const basemap = register('basemap', shared.PersistedBasemapSchema.extend({ ...roleFlags, thumbnail, layers: z.array(layerOutput) }));
-
-  // import review (service-owned)
-  const roleConflict = register('importReviewRoleConflict', ImportReviewRoleConflictSchema);
-  const importReviewShape = ImportReviewBaseSchema.shape;
-  const importReviewReference = ImportReviewBaseSchema.extend({ layers: z.array(layerOutputReference) });
-  const importReview = register(
-    'importReview',
-    ImportReviewBaseSchema.extend({
-      currentRoleConflict: roleConflict.optional().describe(importReviewShape.currentRoleConflict.description ?? ''),
-      previewRoleConflict: roleConflict.optional().describe(importReviewShape.previewRoleConflict.description ?? ''),
-      layers: z.array(layerOutput),
-    }),
-    'A draft/review model of an imported package, resolved against this environment exactly like a GET. It is never itself persisted and must never be accepted by the Basemap write endpoints.'
-  );
-
-  return {
-    writeInput,
-    basemap,
-    importReview,
-    equivalences: [
-      { name: 'catalogResourceLayerSource', composed: catalogSource, reference: shared.CatalogResourceLayerSourceSchema },
-      { name: 'externalLayerSource', composed: externalSource, reference: shared.ExternalLayerSourceSchema },
-      { name: 'basemapLayerSourceInput', composed: sourceInput, reference: shared.BasemapLayerSourceInputSchema },
-      { name: 'basemapLayerInput', composed: layerInput, reference: shared.BasemapLayerInputSchema },
-      { name: 'basemapWriteInput', composed: writeInput, reference: shared.BasemapWriteInputSchema },
-      { name: 'basemapLayerOutput', composed: layerOutput, reference: layerOutputReference },
-      { name: 'basemap', composed: basemap, reference: basemapReference },
-      { name: 'importReview', composed: importReview, reference: importReviewReference },
-    ],
-  };
+  return { writeInput, basemap, importReview, equivalences };
 }
 
 function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas): void {
@@ -442,7 +394,7 @@ async function buildOpenApiDocument(): Promise<OpenApiDocument> {
       description:
         'Persistence and domain operations for Basemaps (ordered compositions of map layers) consumed by the MapColonies Main App and other REST clients.',
       // deliberately not package.json's version: release bumps must not invalidate the committed artifact
-      version: '1.0.0',
+      version: '1.1.1',
       license: { name: 'MIT', url: 'https://opensource.org/licenses/MIT' },
     },
     security: [{}],

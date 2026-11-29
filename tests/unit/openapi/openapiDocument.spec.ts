@@ -105,7 +105,7 @@ describe('generated OpenAPI document', () => {
 
     it('should not contain a type-less `{ nullable: true }` schema (OpenAPI 3.0 null rewrite)', () => {
       expect(collectBareNullableSchemas(document)).toEqual([]);
-      expect(at(schemaOf('basemapLayerOutput'), 'properties', 'source', 'anyOf', 1, 'properties', 'layer')).toEqual({
+      expect(at(schemaOf('catalogResourceLayerSourceOutputUnresolved'), 'properties', 'layer')).toEqual({
         type: 'object',
         nullable: true,
         enum: [null],
@@ -132,11 +132,21 @@ describe('generated OpenAPI document', () => {
       ['basemapLayerInput', ['properties', 'source'], 'basemapLayerSourceInput'],
       ['basemapLayerSourceInput', ['oneOf', 0], 'catalogResourceLayerSource'],
       ['basemapLayerSourceInput', ['oneOf', 1], 'externalLayerSource'],
+      ['catalogResourceLayerSource', ['properties', 'domain'], 'domain'],
       ['catalogResourceLayerSource', ['properties', 'uniqueness'], 'rasterUniqueness'],
       ['externalLayerSource', ['properties', 'details'], 'externalLayerDetails'],
+      ['externalLayerDetails', ['properties', 'protocol'], 'protocol'],
       ['basemap', ['properties', 'thumbnail'], 'basemapThumbnail'],
       ['basemap', ['properties', 'layers', 'items'], 'basemapLayerOutput'],
-      ['basemapLayerOutput', ['properties', 'source', 'anyOf', 0, 'properties', 'capabilities'], 'capability'],
+      ['basemapLayerOutput', ['properties', 'source'], 'basemapLayerSourceOutput'],
+      ['basemapLayerSourceOutput', ['anyOf', 0], 'catalogResourceLayerSourceOutput'],
+      ['basemapLayerSourceOutput', ['anyOf', 1], 'catalogResourceLayerSourceOutputUnresolved'],
+      ['basemapLayerSourceOutput', ['anyOf', 2], 'externalLayerSourceOutput'],
+      ['catalogResourceLayerSourceOutput', ['properties', 'domain'], 'domain'],
+      ['catalogResourceLayerSourceOutput', ['properties', 'uniqueness'], 'rasterUniqueness'],
+      ['catalogResourceLayerSourceOutput', ['properties', 'layer'], 'layerRasterRecord'],
+      ['catalogResourceLayerSourceOutput', ['properties', 'capabilities'], 'capability'],
+      ['externalLayerSourceOutput', ['properties', 'details'], 'externalLayerDetails'],
       ['importReview', ['properties', 'layers', 'items'], 'basemapLayerOutput'],
       ['importReview', ['properties', 'currentRoleConflict', 'allOf', 0], 'importReviewRoleConflict'],
     ])('should reference %s %j as a $ref to %s', (component, pointer, target) => {
@@ -153,10 +163,15 @@ describe('generated OpenAPI document', () => {
       });
     });
 
-    it('should describe the output layer source as the three runtime branches (resolved, unresolved, external)', () => {
-      const branches = at(schemaOf('basemapLayerOutput'), 'properties', 'source', 'anyOf') as JsonObject[];
+    it('should describe the output layer source as the three runtime branches (resolved, unresolved, external), each its own named component', () => {
+      const branches = schemaOf('basemapLayerSourceOutput').anyOf as JsonObject[];
 
-      expect(branches.map((branch) => [at(branch, 'properties', 'type', 'enum', 0), at(branch, 'properties', 'status', 'enum', 0)])).toEqual([
+      expect(
+        (branches as unknown as { $ref: string }[]).map(({ $ref }) => {
+          const branch = schemaOf($ref.replace('#/components/schemas/', ''));
+          return [at(branch, 'properties', 'type', 'enum', 0), at(branch, 'properties', 'status', 'enum', 0)];
+        })
+      ).toEqual([
         [SourceType.CATALOG_RESOURCE, 'RESOLVED'],
         [SourceType.CATALOG_RESOURCE, 'UNRESOLVED'],
         [SourceType.EXTERNAL, 'RESOLVED'],

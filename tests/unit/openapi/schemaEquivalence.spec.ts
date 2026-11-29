@@ -50,10 +50,15 @@ describe('OpenAPI schema equivalence guard', () => {
 
       expect(equivalences.map(({ name }) => name)).toEqual([
         'catalogResourceLayerSource',
+        'externalLayerDetails',
         'externalLayerSource',
         'basemapLayerSourceInput',
         'basemapLayerInput',
         'basemapWriteInput',
+        'catalogResourceLayerSourceOutput',
+        'catalogResourceLayerSourceOutputUnresolved',
+        'externalLayerSourceOutput',
+        'basemapLayerSourceOutput',
         'basemapLayerOutput',
         'basemap',
         'importReview',
