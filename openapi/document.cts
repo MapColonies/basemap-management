@@ -70,7 +70,15 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
   );
   const details = register(
     'externalLayerDetails',
-    shared.ExternalLayerDetailsSchema,
+    // `extras` is `z.object({}).passthrough()` in app-shared: zod-to-openapi only emits
+    // `additionalProperties` for an explicit `.catchall()`, never for `.passthrough()`, so left as-is it
+    // would document `extras` as a closed object (openapi-typescript then generates `Record<string, never>`,
+    // which can't hold the real passthrough value). Tagged explicitly here instead of changing app-shared's
+    // validator; `findFirstDifference`'s `additionalProperties` default-to-`true` normalization is what lets
+    // this still pass `assertSchemasEquivalent`.
+    shared.ExternalLayerDetailsSchema.extend({
+      extras: shared.ExternalLayerDetailsSchema.shape.extras.openapi({ additionalProperties: true }),
+    }),
     'Configuration for an externally-served layer. `protocol`/`name`/`url` are the only fields this service interprets; additional provider-specific keys are accepted and stored as-is. `protocol` must be one of the shared imagery protocols (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS); that list is enforced by the service at request-validation time.'
   );
   const thumbnail = register(
@@ -85,9 +93,13 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
     shared.CatalogResourceLayerSourceSchema.extend({ uniqueness }),
     'A catalog resource reference, as accepted by POST/PUT, persisted and exported.'
   );
+  // kept untagged (not `externalSource` itself) so the output branch below can `.extend()` it too without
+  // triggering zod-to-openapi's `allOf: [$ref, ...]` wrapping, which only `.extend()`ing an already-registered
+  // schema produces - `assertSchemasEquivalent`'s `resolveSchema` only collapses a single-member allOf.
+  const externalLayerSourceShape = shared.ExternalLayerSourceSchema.extend({ details });
   const externalSource = register(
     'externalLayerSource',
-    shared.ExternalLayerSourceSchema.extend({ details }),
+    externalLayerSourceShape,
     'An externally-served layer (not a catalog resource), as accepted by POST/PUT, persisted and exported.'
   );
   const sourceInput = register(
@@ -118,11 +130,22 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
     'Same shape as a persisted Basemap, minus the server-assigned id. Catalog layer sources are references (no status, layer or capabilities).'
   );
 
-  // output: the app-shared factory builds the layer (its 3-branch source union stays inline)
+  // output: the app-shared factory builds the layer (its 3-branch source union stays inline). Its EXTERNAL
+  // branch nests the same raw, untagged `ExternalLayerDetailsSchema` the input side's `externalSource` joint
+  // already corrects (see `details` above) - the factory has no parameter for that, so only that one branch
+  // is rebuilt from the registered `externalSource`; the two CATALOG_RESOURCE branches are unaffected and
+  // reused from the factory as-is.
+  type SourceOutputUnion = Zod.ZodUnion<[ZodTypeAny, ZodTypeAny, ZodTypeAny]>;
+  const [resolvedCatalogOutput, unresolvedCatalogOutput] = (
+    shared.createBasemapLayerSourceOutputSchema(LayerRasterRecordSchema, capability) as unknown as SourceOutputUnion
+  ).options;
+  const resolvedStatus = z.literal(shared.ResourceResolutionStatus.RESOLVED);
   const layerOutputReference = shared.createBasemapLayerOutputSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
   const layerOutput = register(
     'basemapLayerOutput',
-    shared.createBasemapLayerOutputSchema(LayerRasterRecordSchema, capability),
+    (shared.createBasemapLayerOutputSchema(LayerRasterRecordSchema, capability) as unknown as z.AnyZodObject).extend({
+      source: z.union([resolvedCatalogOutput, unresolvedCatalogOutput, externalLayerSourceShape.extend({ status: resolvedStatus })]),
+    }),
     'A Basemap layer as returned by reads, write responses and the import review. A catalog source is RESOLVED only when both the catalog record and its map server capability were found (layer and capabilities are then set); otherwise it is UNRESOLVED and layer and capabilities are null. External sources are always RESOLVED.'
   );
   const basemapReference = shared.createBasemapSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
@@ -308,6 +331,13 @@ function resolveSchema(node: JsonValue, components: Record<string, JsonValue>, s
   const allOf = resolved.allOf;
   if (Object.keys(resolved).length === 1 && Array.isArray(allOf) && allOf.length === 1 && allOf[0] !== undefined) {
     return allOf[0];
+  }
+  // JSON Schema/OpenAPI treat an absent `additionalProperties` as `true` - zod-to-openapi only ever emits
+  // the key for `.strict()` (false) or `.catchall()` (a schema), never to spell out the "true" default, so
+  // without this an explicit `additionalProperties: true` (needed to work around zod-to-openapi never
+  // emitting it for `.passthrough()`) would look like a difference from a schema that simply omitted it.
+  if (resolved.type === 'object' && isJsonObject(resolved.properties) && resolved.additionalProperties === undefined) {
+    resolved.additionalProperties = true;
   }
   return resolved;
 }
