@@ -64,7 +64,7 @@ tests/             unit and integration tests
 - Node.js 24 (see [.nvmrc](.nvmrc))
 - npm
 - A reachable config-server. It is required for every `/basemaps` call, because all state lives there.
-- Optional: a MapProxy URL, to get resolved catalog layers (see the stub note above).
+- A reachable Raster Catalog (PyCSW) and MapProxy, to get resolved catalog layers - in both normal and [mock mode](#mock-mode). Without them catalog layers come back `UNRESOLVED`.
 - Optional: Docker and Helm, for container and cluster deployment.
 
 ### Install
