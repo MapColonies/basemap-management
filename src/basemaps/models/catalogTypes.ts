@@ -13,5 +13,7 @@ export const ImageryProtocolType = {
 } as const;
 export type ImageryProtocolType = (typeof ImageryProtocolType)[keyof typeof ImageryProtocolType];
 
-export const LayerRasterRecordSchema = RasterUniquenessSchema.passthrough();
+export const LayerRasterRecordSchema = RasterUniquenessSchema.passthrough().describe(
+  'The resolved catalog layer record (its product reference; all other record fields pass through).'
+);
 export type LayerRasterRecord = z.infer<typeof LayerRasterRecordSchema>;
