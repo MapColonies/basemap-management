@@ -41,7 +41,6 @@ import type { ExternalLayerSourceModule } from './schemas/externalLayerSource.ct
 import type { ImportReviewModule } from './schemas/importReview.cts';
 import type { LayerRasterRecordModule } from './schemas/layerRasterRecord.cts';
 import type { RasterUniquenessModule } from './schemas/rasterUniqueness.cts';
-import type { RoleFlagsModule } from './schemas/roleFlags.cts';
 
 type OpenAPIRegistryType = ZodToOpenApi.OpenAPIRegistry;
 type RouteConfig = ZodToOpenApi.RouteConfig;
@@ -59,7 +58,6 @@ const { registerDomain, registerCatalogResourceLayerSource } =
 const { registerExternalLayerSource } = require('./schemas/externalLayerSource.cts') as ExternalLayerSourceModule;
 const { registerBasemapLayerSourceInput } = require('./schemas/basemapLayerSourceInput.cts') as BasemapLayerSourceInputModule;
 const { registerBasemapLayerInput } = require('./schemas/basemapLayerInput.cts') as BasemapLayerInputModule;
-const { getRoleFlags } = require('./schemas/roleFlags.cts') as RoleFlagsModule;
 const { registerBasemapWriteInput } = require('./schemas/basemapWriteInput.cts') as BasemapWriteInputModule;
 const { registerBasemapLayerSourceOutput } = require('./schemas/basemapLayerSourceOutput.cts') as BasemapLayerSourceOutputModule;
 const { registerBasemapLayerOutput } = require('./schemas/basemapLayerOutput.cts') as BasemapLayerOutputModule;
@@ -117,8 +115,7 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
   const { externalSource, externalLayerSourceShape } = registerExternalLayerSource(ctx, details);
   const sourceInput = registerBasemapLayerSourceInput(ctx, catalogSource, externalSource);
   const layerInput = registerBasemapLayerInput(ctx, sourceInput);
-  const roleFlags = getRoleFlags();
-  const writeInput = registerBasemapWriteInput(ctx, roleFlags, thumbnail, layerInput);
+  const writeInput = registerBasemapWriteInput(ctx, thumbnail, layerInput);
 
   const sourceOutput = registerBasemapLayerSourceOutput(
     ctx,
@@ -128,7 +125,7 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
     capability
   );
   const { layerOutput, layerOutputReference } = registerBasemapLayerOutput(ctx, sourceOutput, capability);
-  const basemap = registerBasemap(ctx, roleFlags, thumbnail, layerOutput);
+  const basemap = registerBasemap(ctx, thumbnail, layerOutput);
   const importReview = registerImportReview(ctx, layerOutput, layerOutputReference);
 
   return { writeInput, basemap, importReview, equivalences };

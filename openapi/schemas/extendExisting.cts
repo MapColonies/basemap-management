@@ -13,9 +13,9 @@ type ExtendedShape<Base extends Zod.AnyZodObject, Augmentation extends Record<st
  *
  * `augmentation`'s declared parameter type (`Augmentation & Record<keys not in Base, never>`) is what
  * actually enforces this: a caller's extra key gets its value's type forced against `never`, which fails
- * to compile regardless of whether the call also spreads another object into the literal - ordinary
- * excess-property checking (an object-literal-only check) would otherwise be silently skipped the moment
- * a spread (e.g. `{ ...roleFlags, thumbnail, layers }`) is present.
+ * to compile regardless of whether the call also spreads another object into the literal (e.g.
+ * `{ ...someFlags, thumbnail }`) - ordinary excess-property checking (an object-literal-only check) would
+ * otherwise be silently skipped the moment a spread is present.
  *
  * Only the key set is constrained, not field-by-field type compatibility: a reinterpretation like that
  * `layers` override genuinely does change the field's type, and `assertSchemasEquivalent` (not this

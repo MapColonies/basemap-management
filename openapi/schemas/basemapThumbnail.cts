@@ -5,13 +5,9 @@ import type { RegisterContext } from './types.cts';
 
 const shared = require('@map-colonies/app-shared') as typeof AppShared;
 
-/** Leaf: a registered copy of the persisted thumbnail reference schema, unchanged. */
+/** Leaf: a registered copy of the persisted thumbnail reference schema, unchanged (its description lives on the schema itself in app-shared). */
 function registerBasemapThumbnail(ctx: RegisterContext): Zod.ZodTypeAny {
-  return ctx.register(
-    'basemapThumbnail',
-    shared.BasemapThumbnailSchema,
-    'A persisted thumbnail reference. The binary image itself lives in data-service (uploaded via catalog-web-app-bff); only its URL is part of the Basemap configuration.'
-  );
+  return ctx.register('basemapThumbnail', shared.BasemapThumbnailSchema);
 }
 
 const basemapThumbnailModule = { registerBasemapThumbnail };

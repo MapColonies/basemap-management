@@ -16,6 +16,10 @@ const { ImportReviewBaseSchema, ImportReviewRoleConflictSchema } =
  *
  * Plain `.extend()`, not `extendExisting()`: `layers` is a genuinely new field, and `extendExisting` would
  * reject it alongside the two fields (`currentRoleConflict`/`previewRoleConflict`) that really are overrides.
+ *
+ * No description argument: `.extend()` preserves `ImportReviewBaseSchema`'s own description (set in
+ * `importReview.schema.ts`) unchanged. `layers`' description stays here, though - it's basemap-management's
+ * own addition to the model (`ImportReviewBaseSchema` has no `layers` field to attach it to).
  */
 function registerImportReview(ctx: RegisterContext, layerOutput: Zod.ZodTypeAny, layerOutputReference: Zod.ZodTypeAny): Zod.ZodTypeAny {
   const roleConflict = ctx.register('importReviewRoleConflict', ImportReviewRoleConflictSchema);
@@ -33,8 +37,7 @@ function registerImportReview(ctx: RegisterContext, layerOutput: Zod.ZodTypeAny,
         )
       ),
     }),
-    importReviewReference,
-    'A draft/review model of an imported package, resolved against this environment exactly like a GET. It is never itself persisted and must never be accepted by the Basemap write endpoints.'
+    importReviewReference
   );
 }
 

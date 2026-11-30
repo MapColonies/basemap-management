@@ -109,14 +109,14 @@ export type components = {
         template: string;
       }[];
     };
-    /** @description Serving protocol of an external layer. The supported values come from the shared imagery protocol list (`WMS`, `WMTS`, `XYZ`, `OSM`, `MAPBOX_STYLE`, `BING_MAPS`) and are enforced by the service at request-validation time; the schema stays an open string so the list can grow in `@map-colonies/types` without a spec change. */
+    /** @description Serving protocol of an external layer. The supported values come from the shared imagery protocol list (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS). Enforced by the service at request-validation time; the schema stays an open string here so the list can grow in `@map-colonies/types` without a spec change. */
     protocol: string;
     /**
      * @description Catalog domain of a catalog resource. Only RASTER is currently supported (VECTOR is future scope).
      * @enum {string}
      */
     domain: 'RASTER';
-    /** @description Identifies a raster catalog product. This is also the persisted/portable identity - there is no environment-specific id. Both fields are optional: a missing, empty or unknown value is accepted and the layer is returned with status UNRESOLVED. */
+    /** @description Identifies a raster catalog product by productId + productType. This is also the persisted/portable identity - there is no environment-specific id. Both fields are optional: a missing, empty or unknown value is accepted. If both are missing/empty/unknown, the layer is returned with status UNRESOLVED. */
     rasterUniqueness: {
       /** @description Raster catalog product id */
       productId?: string | null;
@@ -138,7 +138,7 @@ export type components = {
       /** @description Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto) */
       productType?: string | null;
     };
-    /** @description A catalog resource reference, as accepted by POST/PUT, persisted and exported. */
+    /** @description A catalog resource reference, persisted and exported as one. Accepted by POST/PUT. */
     catalogResourceLayerSource: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -148,7 +148,7 @@ export type components = {
       domain: components['schemas']['domain'];
       uniqueness: components['schemas']['rasterUniqueness'];
     };
-    /** @description Configuration for an externally-served layer. `protocol`/`name`/`url` are the only fields this service interprets; additional provider-specific keys are accepted and stored as-is. `protocol` must be one of the shared imagery protocols (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS); that list is enforced by the service at request-validation time. */
+    /** @description Configuration for an externally-served layer. `protocol`/`name`/`url` are the only interpreted fields; additional provider-specific keys are accepted and stored as-is. */
     externalLayerDetails: {
       protocol: components['schemas']['protocol'];
       name: string;
@@ -158,7 +158,7 @@ export type components = {
         [key: string]: unknown;
       };
     };
-    /** @description An externally-served layer (not a catalog resource), as accepted by POST/PUT, persisted and exported. */
+    /** @description An externally-served layer (not a catalog resource), persisted and exported as one. Accepted by POST/PUT. */
     externalLayerSource: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -229,9 +229,11 @@ export type components = {
       id: string;
       order: number;
       opacity: number;
+      /** @description Only meaningful for layer sources eligible for 3D model draping. */
       shouldBeUsedInModelDraping?: boolean;
       source: components['schemas']['basemapLayerSourceOutput'];
     };
+    /** @description A persisted Basemap: the write shape (name/thumbnail/isCurrent/isForPreview/layers) plus its server-assigned id. */
     basemap: {
       name: string;
       thumbnail: components['schemas']['basemapThumbnail'];
@@ -268,7 +270,7 @@ export type components = {
             /** @enum {boolean} */
             included: false;
           };
-      layers: components['schemas']['basemapLayerOutput'][];
+      layers: (components['schemas']['basemapLayerOutput'] & unknown)[];
     };
     error: {
       message: string;

@@ -3,17 +3,18 @@ import type * as AppShared from '@map-colonies/app-shared';
 import type * as Zod from 'zod';
 import type { RegisterContext } from './types.cts';
 import type { ExtendExistingModule } from './extendExisting.cts';
+import type { DescribeWithAddendumModule } from './describeWithAddendum.cts';
 
 const shared = require('@map-colonies/app-shared') as typeof AppShared;
 const { extendExisting } = require('./extendExisting.cts') as ExtendExistingModule;
+const { describeWithAddendum } = require('./describeWithAddendum.cts') as DescribeWithAddendumModule;
 
-/** Leaf: the `RASTER`-only catalog domain literal, named so `catalogResourceLayerSource` can `$ref` it. */
+/**
+ * Leaf: the `RASTER`-only catalog domain literal, named so `catalogResourceLayerSource` can `$ref` it. Its
+ * own description lives on the field in app-shared; registered as-is here, no addendum needed.
+ */
 function registerDomain(ctx: RegisterContext): Zod.ZodTypeAny {
-  return ctx.register(
-    'domain',
-    shared.CatalogResourceLayerSourceSchema.shape.domain,
-    'Catalog domain of a catalog resource. Only RASTER is currently supported (VECTOR is future scope).'
-  );
+  return ctx.register('domain', shared.CatalogResourceLayerSourceSchema.shape.domain);
 }
 
 interface CatalogResourceLayerSource {
@@ -32,15 +33,15 @@ interface CatalogResourceLayerSource {
 /**
  * Joint: app-shared's `CatalogResourceLayerSourceSchema` with `domain`/`uniqueness` replaced by their
  * registered copies, via `extendExisting` (both keys already exist on `CatalogResourceLayerSourceSchema`,
- * so a typo here fails to compile rather than silently registering an extra field).
+ * so a typo here fails to compile rather than silently registering an extra field). The schema's own
+ * description lives in app-shared; only the wire-specific "accepted by POST/PUT" nuance is added here.
  */
 function registerCatalogResourceLayerSource(ctx: RegisterContext, domain: Zod.ZodTypeAny, uniqueness: Zod.ZodTypeAny): CatalogResourceLayerSource {
   const catalogResourceLayerSourceShape = extendExisting(shared.CatalogResourceLayerSourceSchema, { domain, uniqueness });
   const catalogSource = ctx.registerJoint(
     'catalogResourceLayerSource',
-    catalogResourceLayerSourceShape,
-    shared.CatalogResourceLayerSourceSchema,
-    'A catalog resource reference, as accepted by POST/PUT, persisted and exported.'
+    describeWithAddendum(catalogResourceLayerSourceShape, 'Accepted by POST/PUT.'),
+    shared.CatalogResourceLayerSourceSchema
   );
   return { catalogSource, catalogResourceLayerSourceShape };
 }

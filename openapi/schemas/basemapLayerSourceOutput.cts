@@ -24,6 +24,12 @@ const { LayerRasterRecordSchema } = require('../../src/basemaps/models/catalogTy
  * *output* entity adds on top of the *input* shapes it reuses (`catalogResourceLayerSourceShape`/
  * `externalLayerSourceShape` only have type/domain/uniqueness, or type/details) - `extendExisting` is for
  * overriding a key the base already declares, and would reject exactly the keys this joint needs to add.
+ *
+ * Descriptions aren't re-authored here: each branch (and the whole union) already carries its own
+ * description from app-shared's factory (`createBasemapLayerSourceOutputSchema`) - `.options`/`.description`
+ * below just reads it back, the same way `basemapLayerOutput.cts` reuses the factory's own object wrapper
+ * rather than rebuilding it. The factory's return type is opaque (`z.ZodType<...>`, erased so its
+ * *consumers* only see `BasemapLayerSourceOutput`), so the cast is needed to reach `.options` at all.
  */
 function registerBasemapLayerSourceOutput(
   ctx: RegisterContext,
@@ -35,33 +41,39 @@ function registerBasemapLayerSourceOutput(
   const resolvedStatus = z.literal(shared.ResourceResolutionStatus.RESOLVED);
   const unresolvedStatus = z.literal(shared.ResourceResolutionStatus.UNRESOLVED);
 
+  type SourceOutputUnion = Zod.ZodUnion<[Zod.ZodTypeAny, Zod.ZodTypeAny, Zod.ZodTypeAny]>;
+  const sourceOutputReference = shared.createBasemapLayerSourceOutputSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
+  const [resolvedCatalogReference, unresolvedCatalogReference, externalReference] = (sourceOutputReference as unknown as SourceOutputUnion).options;
+
   const catalogResourceLayerSourceOutput = ctx.registerJoint(
     'catalogResourceLayerSourceOutput',
-    catalogResourceLayerSourceShape.extend({ status: resolvedStatus, layer: layerRasterRecord, capabilities: capability }),
+    catalogResourceLayerSourceShape
+      .extend({ status: resolvedStatus, layer: layerRasterRecord, capabilities: capability })
+      .describe(resolvedCatalogReference.description ?? ''),
     shared.CatalogResourceLayerSourceSchema.extend({
       status: resolvedStatus,
       layer: shared.RasterUniquenessSchema.merge(LayerRasterRecordSchema),
       capabilities: CapabilityWMTSSchema,
-    }),
-    'A catalog resource as returned by reads, write responses and the import review. Keeps its original reference; present only when status is RESOLVED, meaning both the catalog record and its map server capability were found.'
+    })
   );
   const catalogResourceLayerSourceOutputUnresolved = ctx.registerJoint(
     'catalogResourceLayerSourceOutputUnresolved',
-    catalogResourceLayerSourceShape.extend({ status: unresolvedStatus, layer: z.null(), capabilities: z.null() }),
-    shared.CatalogResourceLayerSourceSchema.extend({ status: unresolvedStatus, layer: z.null(), capabilities: z.null() }),
-    'A catalog resource reference that could not be resolved against this environment (the catalog record, its map server capability, or both, were not found); layer and capabilities are null until the dangling reference is fixed.'
+    catalogResourceLayerSourceShape
+      .extend({ status: unresolvedStatus, layer: z.null(), capabilities: z.null() })
+      .describe(unresolvedCatalogReference.description ?? ''),
+    shared.CatalogResourceLayerSourceSchema.extend({ status: unresolvedStatus, layer: z.null(), capabilities: z.null() })
   );
   const externalLayerSourceOutput = ctx.registerJoint(
     'externalLayerSourceOutput',
-    externalLayerSourceShape.extend({ status: resolvedStatus }),
-    shared.ExternalLayerSourceSchema.extend({ status: resolvedStatus }),
-    'An externally-served layer as returned by reads. External layers need no resolution, so status is always RESOLVED.'
+    externalLayerSourceShape.extend({ status: resolvedStatus }).describe(externalReference.description ?? ''),
+    shared.ExternalLayerSourceSchema.extend({ status: resolvedStatus })
   );
   return ctx.registerJoint(
     'basemapLayerSourceOutput',
-    z.union([catalogResourceLayerSourceOutput, catalogResourceLayerSourceOutputUnresolved, externalLayerSourceOutput]),
-    shared.createBasemapLayerSourceOutputSchema(LayerRasterRecordSchema, CapabilityWMTSSchema),
-    "A Basemap layer's source, as returned by reads, write responses and the import review."
+    z
+      .union([catalogResourceLayerSourceOutput, catalogResourceLayerSourceOutputUnresolved, externalLayerSourceOutput])
+      .describe(sourceOutputReference.description ?? ''),
+    sourceOutputReference
   );
 }
 

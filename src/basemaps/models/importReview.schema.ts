@@ -19,15 +19,19 @@ export const ImportReviewThumbnailSchema = z.discriminatedUnion('included', [
   z.object({ included: z.literal(false) }),
 ]);
 
-export const ImportReviewBaseSchema = z.object({
-  name: z.string(),
-  isCurrent: z.boolean(),
-  isForPreview: z.boolean(),
-  currentRoleConflict: ImportReviewRoleConflictSchema.optional().describe(
-    'Present when isCurrent=true and another Basemap currently owns that role.'
-  ),
-  previewRoleConflict: ImportReviewRoleConflictSchema.optional().describe(
-    'Present when isForPreview=true and another Basemap currently owns that role.'
-  ),
-  thumbnail: ImportReviewThumbnailSchema,
-});
+export const ImportReviewBaseSchema = z
+  .object({
+    name: z.string(),
+    isCurrent: z.boolean(),
+    isForPreview: z.boolean(),
+    currentRoleConflict: ImportReviewRoleConflictSchema.optional().describe(
+      'Present when isCurrent=true and another Basemap currently owns that role.'
+    ),
+    previewRoleConflict: ImportReviewRoleConflictSchema.optional().describe(
+      'Present when isForPreview=true and another Basemap currently owns that role.'
+    ),
+    thumbnail: ImportReviewThumbnailSchema,
+  })
+  .describe(
+    'A draft/review model of an imported package, resolved against this environment exactly like a GET. It is never itself persisted and must never be accepted by the Basemap write endpoints.'
+  );

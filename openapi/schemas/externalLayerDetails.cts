@@ -3,16 +3,25 @@ import type * as AppShared from '@map-colonies/app-shared';
 import type * as Zod from 'zod';
 import type { RegisterContext } from './types.cts';
 import type { ExtendExistingModule } from './extendExisting.cts';
+import type { DescribeWithAddendumModule } from './describeWithAddendum.cts';
 
 const shared = require('@map-colonies/app-shared') as typeof AppShared;
 const { extendExisting } = require('./extendExisting.cts') as ExtendExistingModule;
+const { describeWithAddendum } = require('./describeWithAddendum.cts') as DescribeWithAddendumModule;
 
-/** Leaf: the open string `protocol` field, named so `externalLayerDetails` can `$ref` it. */
+/**
+ * Leaf: the open string `protocol` field, named so `externalLayerDetails` can `$ref` it. What the field
+ * means and its supported values live on `ExternalLayerDetailsSchema.shape.protocol` in app-shared; only
+ * the note on *why* the OpenAPI schema stays an open string (an OpenAPI-documentation choice, not a
+ * validation fact) is added here.
+ */
 function registerProtocol(ctx: RegisterContext): Zod.ZodTypeAny {
   return ctx.register(
     'protocol',
-    shared.ExternalLayerDetailsSchema.shape.protocol,
-    'Serving protocol of an external layer. The supported values come from the shared imagery protocol list (`WMS`, `WMTS`, `XYZ`, `OSM`, `MAPBOX_STYLE`, `BING_MAPS`) and are enforced by the service at request-validation time; the schema stays an open string so the list can grow in `@map-colonies/types` without a spec change.'
+    describeWithAddendum(
+      shared.ExternalLayerDetailsSchema.shape.protocol,
+      'Enforced by the service at request-validation time; the schema stays an open string here so the list can grow in `@map-colonies/types` without a spec change.'
+    )
   );
 }
 
@@ -24,6 +33,9 @@ function registerProtocol(ctx: RegisterContext): Zod.ZodTypeAny {
  * then generates `Record<string, never>`, which can't hold the real passthrough value). Tagged explicitly
  * here instead of changing app-shared's validator; `findFirstDifference`'s `additionalProperties`
  * default-to-`true` normalization is what lets this still pass `assertSchemasEquivalent`.
+ *
+ * No description argument: `.extend()` preserves the base's own description, so this inherits
+ * `ExternalLayerDetailsSchema`'s app-shared description unchanged - there is no wire-specific nuance to add.
  */
 function registerExternalLayerDetails(ctx: RegisterContext, protocol: Zod.ZodTypeAny): Zod.ZodTypeAny {
   return ctx.registerJoint(
@@ -32,8 +44,7 @@ function registerExternalLayerDetails(ctx: RegisterContext, protocol: Zod.ZodTyp
       protocol,
       extras: shared.ExternalLayerDetailsSchema.shape.extras.openapi({ additionalProperties: true }),
     }),
-    shared.ExternalLayerDetailsSchema,
-    'Configuration for an externally-served layer. `protocol`/`name`/`url` are the only fields this service interprets; additional provider-specific keys are accepted and stored as-is. `protocol` must be one of the shared imagery protocols (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS); that list is enforced by the service at request-validation time.'
+    shared.ExternalLayerDetailsSchema
   );
 }
 

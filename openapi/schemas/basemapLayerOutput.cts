@@ -37,7 +37,11 @@ type BasemapLayerBaseShape = {
   source: Zod.ZodTypeAny;
 };
 
-/** Joint: the app-shared factory's object wrapper (id/order/opacity/shouldBeUsedInModelDraping) with `source` replaced by the registered output-source union. */
+/**
+ * Joint: the app-shared factory's object wrapper (id/order/opacity/shouldBeUsedInModelDraping) with
+ * `source` replaced by the registered output-source union. No description argument: `.extend()` preserves
+ * the factory's own description (set in app-shared) unchanged - there is no wire-specific nuance to add.
+ */
 function registerBasemapLayerOutput(ctx: RegisterContext, sourceOutput: Zod.ZodTypeAny, capability: Zod.ZodTypeAny): BasemapLayerOutput {
   const layerOutputReference = shared.createBasemapLayerOutputSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
   const layerOutput = ctx.registerJoint(
@@ -50,8 +54,7 @@ function registerBasemapLayerOutput(ctx: RegisterContext, sourceOutput: Zod.ZodT
     extendExisting(shared.createBasemapLayerOutputSchema(LayerRasterRecordSchema, capability) as unknown as Zod.ZodObject<BasemapLayerBaseShape>, {
       source: sourceOutput,
     }),
-    layerOutputReference,
-    'A Basemap layer as returned by reads, write responses and the import review. A catalog source is RESOLVED only when both the catalog record and its map server capability were found (layer and capabilities are then set); otherwise it is UNRESOLVED and layer and capabilities are null. External sources are always RESOLVED.'
+    layerOutputReference
   );
   return { layerOutput, layerOutputReference };
 }

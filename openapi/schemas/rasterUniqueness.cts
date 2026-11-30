@@ -2,15 +2,20 @@
 import type * as AppShared from '@map-colonies/app-shared';
 import type * as Zod from 'zod';
 import type { RegisterContext } from './types.cts';
+import type { DescribeWithAddendumModule } from './describeWithAddendum.cts';
 
 const shared = require('@map-colonies/app-shared') as typeof AppShared;
+const { describeWithAddendum } = require('./describeWithAddendum.cts') as DescribeWithAddendumModule;
 
-/** Leaf: a registered copy of the raster catalog product identity schema, unchanged. */
+/**
+ * Leaf: a registered copy of the raster catalog product identity schema. Its own description (what
+ * productId/productType mean, why both are optional) lives on `RasterUniquenessSchema` itself in
+ * app-shared; only the one fact specific to *this* service's resolution behavior is added here.
+ */
 function registerRasterUniqueness(ctx: RegisterContext): Zod.ZodTypeAny {
   return ctx.register(
     'rasterUniqueness',
-    shared.RasterUniquenessSchema,
-    'Identifies a raster catalog product. This is also the persisted/portable identity - there is no environment-specific id. Both fields are optional: a missing, empty or unknown value is accepted and the layer is returned with status UNRESOLVED.'
+    describeWithAddendum(shared.RasterUniquenessSchema, 'If both are missing/empty/unknown, the layer is returned with status UNRESOLVED.')
   );
 }
 
