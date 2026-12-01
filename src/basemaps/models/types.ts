@@ -1,4 +1,3 @@
-import type { ProductType } from '@map-colonies/types';
 import {
   type Basemap as SharedBasemap,
   type BasemapLayerInput,
@@ -28,11 +27,6 @@ export type {
 export const THUMBNAIL_DIMENSION_PIXELS = 128;
 
 export const PROTOCOLS: readonly string[] = Object.values(ImageryProtocolType);
-
-export interface ResolvableRasterUniqueness {
-  productId: string;
-  productType: ProductType;
-}
 
 export type BasemapLayerSourceOutput = SharedBasemapLayerSourceOutput<LayerRasterRecord, CapabilityWMTS>;
 export type BasemapLayerOutput = SharedBasemapLayerOutput<LayerRasterRecord, CapabilityWMTS>;

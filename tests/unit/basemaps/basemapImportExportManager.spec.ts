@@ -45,7 +45,7 @@ describe('BasemapImportExportManager', () => {
     const logger = await jsLogger({ enabled: false });
     rasterCatalogClient = {
       // eslint-disable-next-line @typescript-eslint/require-await
-      resolveLayer: vi.fn(async (_domain: Domain.RASTER, uniqueness: { productId: string }) =>
+      resolveLayer: vi.fn(async (_domain: Domain.RASTER, uniqueness: { productId?: string | null }) =>
         uniqueness.productId === KNOWN_PRODUCT_ID ? RESOLVED_LAYER : null
       ),
     };
