@@ -3,11 +3,6 @@ import { z } from 'zod';
 
 const IMPORT_THUMBNAIL_MIME_TYPES = ['image/png', 'image/webp'] as const;
 
-export const ImportReviewRoleConflictSchema = z.object({
-  basemapId: z.string(),
-  basemapName: z.string(),
-});
-
 export const ImportReviewThumbnailSchema = z.discriminatedUnion('included', [
   z.object({
     included: z.literal(true),
@@ -24,12 +19,6 @@ export const ImportReviewBaseSchema = z
     name: z.string(),
     isCurrent: z.boolean(),
     isForPreview: z.boolean(),
-    currentRoleConflict: ImportReviewRoleConflictSchema.optional().describe(
-      'Present when isCurrent=true and another Basemap currently owns that role.'
-    ),
-    previewRoleConflict: ImportReviewRoleConflictSchema.optional().describe(
-      'Present when isForPreview=true and another Basemap currently owns that role.'
-    ),
     thumbnail: ImportReviewThumbnailSchema,
   })
   .describe(

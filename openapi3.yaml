@@ -400,16 +400,6 @@ components:
         - layers
         - id
       description: 'A persisted Basemap: the write shape (name/thumbnail/isCurrent/isForPreview/layers) plus its server-assigned id.'
-    importReviewRoleConflict:
-      type: object
-      properties:
-        basemapId:
-          type: string
-        basemapName:
-          type: string
-      required:
-        - basemapId
-        - basemapName
     importReview:
       type: object
       properties:
@@ -419,14 +409,6 @@ components:
           type: boolean
         isForPreview:
           type: boolean
-        currentRoleConflict:
-          allOf:
-            - $ref: '#/components/schemas/importReviewRoleConflict'
-            - description: Present when isCurrent=true and another Basemap currently owns that role.
-        previewRoleConflict:
-          allOf:
-            - $ref: '#/components/schemas/importReviewRoleConflict'
-            - description: Present when isForPreview=true and another Basemap currently owns that role.
         thumbnail:
           oneOf:
             - type: object

@@ -179,7 +179,6 @@ describe('BasemapImportExportManager', () => {
           },
         },
       ]);
-      expect(review.currentRoleConflict).toBeUndefined();
       expect(review.thumbnail).toMatchObject({ included: true, width: DIMENSION, height: DIMENSION });
     });
 
@@ -257,21 +256,6 @@ describe('BasemapImportExportManager', () => {
         },
       ]);
       expect(rasterCatalogClient.resolveLayer).not.toHaveBeenCalled();
-    });
-
-    it('flags a role conflict when the import claims isCurrent and another basemap already owns it', async () => {
-      const portable = {
-        name: 'Imported Basemap',
-        isCurrent: true,
-        isForPreview: false,
-        thumbnail: { file: 'thumbnail.png', width: DIMENSION, height: DIMENSION },
-        layers: [],
-      };
-      const zipBuffer = await writeBasemapPackage(portable, buildPngBuffer());
-
-      const review = await manager.validateImport(zipBuffer);
-
-      expect(review.currentRoleConflict).toEqual({ basemapId: existingBasemap.id, basemapName: 'Existing Current' });
     });
   });
 });

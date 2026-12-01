@@ -4,7 +4,6 @@ import { SERVICES } from '@common/constants';
 import { NotFoundError, UpstreamServiceError } from '@common/errors';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
-import { findCurrentOwner, findPreviewOwner } from './defaultRolePolicy';
 import { BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
 import type { BasemapLayerInput, ImportReview, ImportReviewLayer, PortableBasemap } from './types';
@@ -53,13 +52,9 @@ export class BasemapImportExportManager {
 
   public async validateImport(archiveBuffer: Buffer): Promise<ImportReview> {
     const { portable, thumbnail } = await readBasemapPackage(archiveBuffer);
-    const existingBasemaps = await this.basemapsManager.listPersisted();
 
     const resolve = this.resolver.createScope();
     const layers = await Promise.all(portable.layers.map(async (layer) => this.toReviewLayer(layer, resolve)));
-
-    const currentOwner = portable.isCurrent ? findCurrentOwner(existingBasemaps) : undefined;
-    const previewOwner = portable.isForPreview ? findPreviewOwner(existingBasemaps) : undefined;
 
     this.logger.info({ msg: 'basemap import package validated', name: portable.name, layerCount: layers.length });
 
@@ -67,8 +62,6 @@ export class BasemapImportExportManager {
       name: portable.name,
       isCurrent: portable.isCurrent,
       isForPreview: portable.isForPreview,
-      currentRoleConflict: currentOwner ? { basemapId: currentOwner.id, basemapName: currentOwner.name } : undefined,
-      previewRoleConflict: previewOwner ? { basemapId: previewOwner.id, basemapName: previewOwner.name } : undefined,
       thumbnail: {
         included: true,
         width: thumbnail.width,

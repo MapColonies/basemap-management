@@ -244,17 +244,11 @@ export type components = {
       layers: components['schemas']['basemapLayerOutput'][];
       id: string;
     };
-    importReviewRoleConflict: {
-      basemapId: string;
-      basemapName: string;
-    };
     /** @description A draft/review model of an imported package, resolved against this environment exactly like a GET. It is never itself persisted and must never be accepted by the Basemap write endpoints. */
     importReview: {
       name: string;
       isCurrent: boolean;
       isForPreview: boolean;
-      currentRoleConflict?: components['schemas']['importReviewRoleConflict'] & unknown;
-      previewRoleConflict?: components['schemas']['importReviewRoleConflict'] & unknown;
       thumbnail:
         | {
             /** @enum {boolean} */
