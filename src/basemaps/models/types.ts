@@ -14,7 +14,7 @@ import {
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import type { z } from 'zod';
 import { ImageryProtocolType, type LayerRasterRecord } from './catalogTypes';
-import type { ImportReviewBaseSchema, ImportReviewThumbnailSchema } from './importReview.schema';
+import type { ImportReviewBaseSchema } from './importReview.schema';
 
 export { ResourceResolutionStatus as Status } from '@map-colonies/app-shared';
 export type {
@@ -62,7 +62,5 @@ export interface ImportPackageThumbnail {
 }
 
 export type ImportReviewLayer = BasemapLayerOutput;
-
-export type ImportReviewThumbnail = z.infer<typeof ImportReviewThumbnailSchema>;
 
 export type ImportReview = z.infer<typeof ImportReviewBaseSchema> & { layers: ImportReviewLayer[] };

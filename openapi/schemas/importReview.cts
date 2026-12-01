@@ -19,12 +19,18 @@ const { ImportReviewBaseSchema } = require('../../src/basemaps/models/importRevi
  * `importReview.schema.ts`) unchanged. `layers`' description stays here, though - it's basemap-management's
  * own addition to the model (`ImportReviewBaseSchema` has no `layers` field to attach it to).
  */
-function registerImportReview(ctx: RegisterContext, layerOutput: Zod.ZodTypeAny, layerOutputReference: Zod.ZodTypeAny): Zod.ZodTypeAny {
+function registerImportReview(
+  ctx: RegisterContext,
+  thumbnail: Zod.ZodTypeAny,
+  layerOutput: Zod.ZodTypeAny,
+  layerOutputReference: Zod.ZodTypeAny
+): Zod.ZodTypeAny {
   const importReviewReference = ImportReviewBaseSchema.extend({ layers: z.array(layerOutputReference) });
 
   return ctx.registerJoint(
     'importReview',
     ImportReviewBaseSchema.extend({
+      thumbnail: thumbnail.nullable(),
       layers: z.array(
         layerOutput.describe(
           'One layer of an imported package, resolved against this environment exactly like a GET. A catalog source with status UNRESOLVED carries the dangling reference the user must resolve/replace or remove before saving.'

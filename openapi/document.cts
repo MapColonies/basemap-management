@@ -126,7 +126,7 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
   );
   const { layerOutput, layerOutputReference } = registerBasemapLayerOutput(ctx, sourceOutput, capability);
   const basemap = registerBasemap(ctx, thumbnail, layerOutput);
-  const importReview = registerImportReview(ctx, layerOutput, layerOutputReference);
+  const importReview = registerImportReview(ctx, thumbnail, layerOutput, layerOutputReference);
 
   return { writeInput, basemap, importReview, equivalences };
 }
@@ -362,6 +362,13 @@ function assertSchemasEquivalent(equivalences: readonly SchemaEquivalence[]): vo
  * OpenAPI 3.0 has no `null` type. zod-to-openapi@7 renders `z.null()` as a bare `{ nullable: true }`,
  * which Ajv (express-openapi-validator) refuses to compile ("nullable" cannot be used without "type").
  * Rewrites exactly that shape into a schema that only admits `null`.
+ *
+ * A `$ref`'d schema wrapped in `.nullable()` (e.g. a nullable thumbnail) renders as
+ * `allOf: [{ $ref }, { nullable: true }]` instead - two members that, taken together, demand a value be
+ * both the referenced object shape and exactly `null`, which no value can satisfy (and which Ajv refuses
+ * to compile for the same "nullable without type" reason as the bare case above, since the `allOf` wrapper
+ * itself carries no `type`). That shape is rewritten into `oneOf: [{ $ref }, <the bare-null schema above>]`
+ * - the reference's own fields, or exactly `null`, same as the bare case re-expressed as a union.
  */
 function rewriteNullSchemas(node: JsonValue): JsonValue {
   if (Array.isArray(node)) {
@@ -373,6 +380,13 @@ function rewriteNullSchemas(node: JsonValue): JsonValue {
   const keys = Object.keys(node);
   if (keys.length === 1 && node.nullable === true) {
     return { type: 'object', nullable: true, enum: [null] };
+  }
+  const NULLABLE_REF_ALLOF_SIZE = 2;
+  if (keys.length === 1 && Array.isArray(node.allOf) && node.allOf.length === NULLABLE_REF_ALLOF_SIZE) {
+    const [reference, nullMarker] = node.allOf;
+    if (isJsonObject(nullMarker) && Object.keys(nullMarker).length === 1 && nullMarker.nullable === true) {
+      return { oneOf: [rewriteNullSchemas(reference as JsonValue), { type: 'object', nullable: true, enum: [null] }] };
+    }
   }
   return Object.fromEntries(keys.map((key) => [key, rewriteNullSchemas(node[key] as JsonValue)]));
 }

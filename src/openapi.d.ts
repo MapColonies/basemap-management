@@ -249,21 +249,7 @@ export type components = {
       name: string;
       isCurrent: boolean;
       isForPreview: boolean;
-      thumbnail:
-        | {
-            /** @enum {boolean} */
-            included: true;
-            width: number;
-            height: number;
-            /** @enum {string} */
-            mimeType: 'image/png' | 'image/webp';
-            /** @description The thumbnail binary, base64-encoded, for direct use as in-memory editor state. */
-            dataBase64: string;
-          }
-        | {
-            /** @enum {boolean} */
-            included: false;
-          };
+      thumbnail: components['schemas']['basemapThumbnail'] | (never | null);
       layers: (components['schemas']['basemapLayerOutput'] & unknown)[];
     };
     error: {

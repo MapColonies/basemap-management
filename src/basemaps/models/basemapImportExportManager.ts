@@ -7,6 +7,7 @@ import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
 import { BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
 import type { BasemapLayerInput, ImportReview, ImportReviewLayer, PortableBasemap } from './types';
+import { THUMBNAIL_DIMENSION_PIXELS } from './types';
 
 const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
   'image/png': 'png',
@@ -63,11 +64,9 @@ export class BasemapImportExportManager {
       isCurrent: portable.isCurrent,
       isForPreview: portable.isForPreview,
       thumbnail: {
-        included: true,
-        width: thumbnail.width,
-        height: thumbnail.height,
-        mimeType: thumbnail.mimeType,
-        dataBase64: thumbnail.buffer.toString('base64'),
+        url: `data:${thumbnail.mimeType};base64,${thumbnail.buffer.toString('base64')}`,
+        width: thumbnail.width as typeof THUMBNAIL_DIMENSION_PIXELS,
+        height: thumbnail.height as typeof THUMBNAIL_DIMENSION_PIXELS,
       },
       layers,
     };

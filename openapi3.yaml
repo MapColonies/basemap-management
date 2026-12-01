@@ -411,38 +411,11 @@ components:
           type: boolean
         thumbnail:
           oneOf:
+            - $ref: '#/components/schemas/basemapThumbnail'
             - type: object
-              properties:
-                included:
-                  type: boolean
-                  enum:
-                    - true
-                width:
-                  type: integer
-                height:
-                  type: integer
-                mimeType:
-                  type: string
-                  enum:
-                    - image/png
-                    - image/webp
-                dataBase64:
-                  type: string
-                  description: The thumbnail binary, base64-encoded, for direct use as in-memory editor state.
-              required:
-                - included
-                - width
-                - height
-                - mimeType
-                - dataBase64
-            - type: object
-              properties:
-                included:
-                  type: boolean
-                  enum:
-                    - false
-              required:
-                - included
+              nullable: true
+              enum:
+                - null
         layers:
           type: array
           items:
