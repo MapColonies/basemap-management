@@ -6,13 +6,15 @@ import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
 import { BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
-import type { BasemapLayerInput, ImportReview, ImportReviewLayer, PortableBasemap } from './types';
+import type { Basemap, BasemapLayerInput, BasemapLayerOutput, PortableBasemap } from './types';
 import { THUMBNAIL_DIMENSION_PIXELS } from './types';
 
 const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
+
+const IMPORT_ID = 'DUMMY';
 
 @injectable()
 export class BasemapImportExportManager {
@@ -51,7 +53,7 @@ export class BasemapImportExportManager {
     return writeBasemapPackage(portable, thumbnailBuffer);
   }
 
-  public async validateImport(archiveBuffer: Buffer): Promise<ImportReview> {
+  public async validateImport(archiveBuffer: Buffer): Promise<Basemap> {
     const { portable, thumbnail } = await readBasemapPackage(archiveBuffer);
 
     const resolve = this.resolver.createScope();
@@ -60,6 +62,7 @@ export class BasemapImportExportManager {
     this.logger.info({ msg: 'basemap import package validated', name: portable.name, layerCount: layers.length });
 
     return {
+      id: IMPORT_ID,
       name: portable.name,
       isCurrent: portable.isCurrent,
       isForPreview: portable.isForPreview,
@@ -72,7 +75,7 @@ export class BasemapImportExportManager {
     };
   }
 
-  private async toReviewLayer(layer: BasemapLayerInput, resolve: SourceResolver): Promise<ImportReviewLayer> {
+  private async toReviewLayer(layer: BasemapLayerInput, resolve: SourceResolver): Promise<BasemapLayerOutput> {
     const source = await resolve(layer.source);
     return {
       id: layer.id,

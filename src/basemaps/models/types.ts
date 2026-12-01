@@ -12,9 +12,7 @@ import {
   type RasterUniqueness,
 } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
-import type { z } from 'zod';
 import { ImageryProtocolType, type LayerRasterRecord } from './catalogTypes';
-import type { ImportReviewBaseSchema } from './importReview.schema';
 
 export { ResourceResolutionStatus as Status } from '@map-colonies/app-shared';
 export type {
@@ -60,7 +58,3 @@ export interface ImportPackageThumbnail {
   width: number;
   height: number;
 }
-
-export type ImportReviewLayer = BasemapLayerOutput;
-
-export type ImportReview = z.infer<typeof ImportReviewBaseSchema> & { layers: ImportReviewLayer[] };

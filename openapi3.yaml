@@ -400,35 +400,6 @@ components:
         - layers
         - id
       description: 'A persisted Basemap: the write shape (name/thumbnail/isCurrent/isForPreview/layers) plus its server-assigned id.'
-    importReview:
-      type: object
-      properties:
-        name:
-          type: string
-        isCurrent:
-          type: boolean
-        isForPreview:
-          type: boolean
-        thumbnail:
-          oneOf:
-            - $ref: '#/components/schemas/basemapThumbnail'
-            - type: object
-              nullable: true
-              enum:
-                - null
-        layers:
-          type: array
-          items:
-            allOf:
-              - $ref: '#/components/schemas/basemapLayerOutput'
-              - description: One layer of an imported package, resolved against this environment exactly like a GET. A catalog source with status UNRESOLVED carries the dangling reference the user must resolve/replace or remove before saving.
-      required:
-        - name
-        - isCurrent
-        - isForPreview
-        - thumbnail
-        - layers
-      description: A draft/review model of an imported package, resolved against this environment exactly like a GET. It is never itself persisted and must never be accepted by the Basemap write endpoints.
     error:
       type: object
       properties:
@@ -488,7 +459,7 @@ paths:
       operationId: validateBasemapImport
       tags:
         - basemaps
-      summary: Parse and validate a Basemap export package (ZIP) without persisting anything. Returns a review describing the Basemap, its default-role consequences, and the resolution of every catalog layer against this environment's catalog and MapProxy. Resolution failures are reported, never silently dropped.
+      summary: Parse and validate a Basemap export package (ZIP) without persisting anything. Returns the reviewed Basemap - its thumbnail as a data URL, not yet hosted, and its `id` set to the placeholder 'DUMMY' (never a real identity) - with every catalog layer resolved against this environment's catalog and MapProxy. Resolution failures are reported, never silently dropped.
       requestBody:
         required: true
         content:
@@ -508,7 +479,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/importReview'
+                $ref: '#/components/schemas/basemap'
         '400':
           $ref: '#/components/responses/badRequest'
   /basemaps/{basemapId}:

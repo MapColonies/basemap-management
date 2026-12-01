@@ -38,7 +38,6 @@ import type { CapabilityModule } from './schemas/capability.cts';
 import type { CatalogResourceLayerSourceModule } from './schemas/catalogResourceLayerSource.cts';
 import type { ExternalLayerDetailsModule } from './schemas/externalLayerDetails.cts';
 import type { ExternalLayerSourceModule } from './schemas/externalLayerSource.cts';
-import type { ImportReviewModule } from './schemas/importReview.cts';
 import type { LayerRasterRecordModule } from './schemas/layerRasterRecord.cts';
 import type { RasterUniquenessModule } from './schemas/rasterUniqueness.cts';
 
@@ -62,7 +61,6 @@ const { registerBasemapWriteInput } = require('./schemas/basemapWriteInput.cts')
 const { registerBasemapLayerSourceOutput } = require('./schemas/basemapLayerSourceOutput.cts') as BasemapLayerSourceOutputModule;
 const { registerBasemapLayerOutput } = require('./schemas/basemapLayerOutput.cts') as BasemapLayerOutputModule;
 const { registerBasemap } = require('./schemas/basemap.cts') as BasemapModule;
-const { registerImportReview } = require('./schemas/importReview.cts') as ImportReviewModule;
 
 extendZodWithOpenApi(z);
 
@@ -76,8 +74,9 @@ const GENERATED_FILE_HEADER = [
 ].join('\n');
 
 /**
- * The service's own `importReview.schema.ts` is loaded as an ES module (plain Node, typeless package),
- * so it uses zod's ES build. Patch that copy too before registering anything built from it.
+ * The service's own plain `.ts` model files (e.g. `catalogTypes.ts`) are loaded as ES modules (plain
+ * Node, typeless package), so they use zod's ES build. Patch that copy too before registering anything
+ * built from it.
  */
 async function extendEsmZod(): Promise<void> {
   const esmZod = await import('zod');
@@ -124,11 +123,10 @@ function registerSchemas(registry: OpenAPIRegistryType): ComposedSchemas {
     layerRasterRecord,
     capability
   );
-  const { layerOutput, layerOutputReference } = registerBasemapLayerOutput(ctx, sourceOutput, capability);
+  const { layerOutput } = registerBasemapLayerOutput(ctx, sourceOutput, capability);
   const basemap = registerBasemap(ctx, thumbnail, layerOutput);
-  const importReview = registerImportReview(ctx, thumbnail, layerOutput, layerOutputReference);
 
-  return { writeInput, basemap, importReview, equivalences };
+  return { writeInput, basemap, equivalences };
 }
 
 function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas): void {
@@ -173,7 +171,7 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
       operationId: 'validateBasemapImport',
       tags,
       summary:
-        "Parse and validate a Basemap export package (ZIP) without persisting anything. Returns a review describing the Basemap, its default-role consequences, and the resolution of every catalog layer against this environment's catalog and MapProxy. Resolution failures are reported, never silently dropped.",
+        "Parse and validate a Basemap export package (ZIP) without persisting anything. Returns the reviewed Basemap - its thumbnail as a data URL, not yet hosted, and its `id` set to the placeholder 'DUMMY' (never a real identity) - with every catalog layer resolved against this environment's catalog and MapProxy. Resolution failures are reported, never silently dropped.",
       request: {
         body: {
           required: true,
@@ -186,7 +184,7 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
           },
         },
       },
-      responses: { 200: { description: 'OK', ...json(schemas.importReview) }, 400: badRequest },
+      responses: { 200: { description: 'OK', ...json(schemas.basemap) }, 400: badRequest },
     },
     {
       method: 'get',
@@ -449,6 +447,5 @@ export interface SchemaEquivalence {
 export interface ComposedSchemas {
   writeInput: ZodTypeAny;
   basemap: ZodTypeAny;
-  importReview: ZodTypeAny;
   equivalences: SchemaEquivalence[];
 }

@@ -14,7 +14,7 @@ const { extendExisting } = require('./extendExisting.cts') as ExtendExistingModu
 interface BasemapLayerOutput {
   /** The registered component. */
   layerOutput: Zod.AnyZodObject;
-  /** The app-shared factory's own output, used as the reference side for `importReview`'s equivalence check too. */
+  /** The app-shared factory's own output, used as the reference side for this component's own equivalence check. */
   layerOutputReference: Zod.ZodTypeAny;
 }
 

@@ -376,8 +376,14 @@ describe('BASEMAP_MOCK_DATA', () => {
       expect(importResponse.status).toBe(httpStatusCodes.OK);
       expect(importResponse).toSatisfyApiSpec();
 
-      const review = importResponse.body as { name: string; layers: BasemapLayerOutput[]; thumbnail: { url: string; width: number; height: number } };
+      const review = importResponse.body as {
+        id: string;
+        name: string;
+        layers: BasemapLayerOutput[];
+        thumbnail: { url: string; width: number; height: number };
+      };
 
+      expect(review.id).toBe('DUMMY');
       expect(review.name).toBe('Custom Raster Composite');
       expect(review.thumbnail.url).toMatch(/^data:image\/png;base64,/);
       expect(review.layers.map((layer) => layer.source.status)).toEqual([Status.RESOLVED, Status.RESOLVED, Status.RESOLVED, Status.UNRESOLVED]);

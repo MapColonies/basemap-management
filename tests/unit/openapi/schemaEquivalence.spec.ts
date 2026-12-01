@@ -61,7 +61,6 @@ describe('OpenAPI schema equivalence guard', () => {
         'basemapLayerSourceOutput',
         'basemapLayerOutput',
         'basemap',
-        'importReview',
       ]);
       expect(() => documentModule.assertSchemasEquivalent(equivalences)).not.toThrow();
     });

@@ -147,7 +147,6 @@ describe('generated OpenAPI document', () => {
       ['catalogResourceLayerSourceOutput', ['properties', 'layer'], 'layerRasterRecord'],
       ['catalogResourceLayerSourceOutput', ['properties', 'capabilities'], 'capability'],
       ['externalLayerSourceOutput', ['properties', 'details'], 'externalLayerDetails'],
-      ['importReview', ['properties', 'layers', 'items', 'allOf', 0], 'basemapLayerOutput'],
     ])('should reference %s %j as a $ref to %s', (component, pointer, target) => {
       expect(at(schemaOf(component), ...pointer)).toEqual({ $ref: `#/components/schemas/${target}` });
     });

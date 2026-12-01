@@ -179,8 +179,9 @@ describe('BasemapImportExportManager', () => {
           },
         },
       ]);
+      expect(review.id).toBe('DUMMY');
       expect(review.thumbnail).toMatchObject({ width: DIMENSION, height: DIMENSION });
-      expect(review.thumbnail?.url).toMatch(/^data:image\/png;base64,/);
+      expect(review.thumbnail.url).toMatch(/^data:image\/png;base64,/);
     });
 
     it('reports an unresolved layer when the catalog resource is not found in this environment, without persisting anything', async () => {
