@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0](https://github.com/MapColonies/basemap-management/compare/v1.1.1...v1.2.0) (2026-12-02)
+
+
+### Features
+
+* validate catalog resource existence on basemap write ([#68](https://github.com/MapColonies/basemap-management/issues/68)) ([790647a](https://github.com/MapColonies/basemap-management/commit/790647afae174490cdee09767ede52ff8fe17ad0))
+
+
+### Bug Fixes
+
+* import ImageryProtocolType from types instead of removed catalogTypes export ([#69](https://github.com/MapColonies/basemap-management/issues/69)) ([f61969b](https://github.com/MapColonies/basemap-management/commit/f61969b4228e6e04c5a446f2412c37318383f49a))
+* mock (MAPCO-12816) ([#54](https://github.com/MapColonies/basemap-management/issues/54)) ([b8008a2](https://github.com/MapColonies/basemap-management/commit/b8008a22d2991965145032b5999ae5e9615fb9f3))
+* openapi generation (MAPCO-11724) ([#43](https://github.com/MapColonies/basemap-management/issues/43)) ([a41f118](https://github.com/MapColonies/basemap-management/commit/a41f1181c1991216e24784ebdb4dca102734776e))
+* remove role conflict validation (MAPCO-11733) ([#65](https://github.com/MapColonies/basemap-management/issues/65)) ([7a4b0b7](https://github.com/MapColonies/basemap-management/commit/7a4b0b784961318d0b8cc47736046936b5c06a5f))
+* stop release-please from rewriting openapi3.yaml's version ([#70](https://github.com/MapColonies/basemap-management/issues/70)) ([5306e27](https://github.com/MapColonies/basemap-management/commit/5306e275b2d0adcddd99496eb3c6b0aea0c372f1))
+* synchronize basemap supported imagery protocols (MAPCO-11724) ([#67](https://github.com/MapColonies/basemap-management/issues/67)) ([895fe8c](https://github.com/MapColonies/basemap-management/commit/895fe8c5f53a1c28ab5118b56f38b31cb30c8bbf))
+* uniquiness mandatory and enums guards  in generated schemas ( MAPCO-11743 ) ([#66](https://github.com/MapColonies/basemap-management/issues/66)) ([4b73425](https://github.com/MapColonies/basemap-management/commit/4b734250cd39acf261c991b67f123834fc3ba893))
+
 ## [1.1.1](https://github.com/MapColonies/basemap-management/compare/v1.1.0...v1.1.1) (2026-11-26)
 
 
