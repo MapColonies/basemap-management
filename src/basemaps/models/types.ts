@@ -12,9 +12,13 @@ import {
 } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { ProductType } from '@map-colonies/types';
-import { ImageryProtocolType, type LayerRasterRecord } from './catalogTypes.ts';
+import type { LayerRasterRecord } from './catalogTypes.ts';
 
-export { ResourceResolutionStatus as Status } from '@map-colonies/app-shared';
+export {
+  ResourceResolutionStatus as Status,
+  BasemapSupportedImageryProtocolsType as ImageryProtocolType,
+  BASEMAP_SUPPORTED_PROTOCOLS as PROTOCOLS,
+} from '@map-colonies/app-shared';
 export type {
   BasemapLayerInput,
   BasemapLayerSourceInput,
@@ -26,8 +30,6 @@ export type {
 };
 
 export const THUMBNAIL_DIMENSION_PIXELS = 128;
-
-export const PROTOCOLS: readonly string[] = Object.values(ImageryProtocolType);
 
 export const RASTER_PRODUCT_TYPES: readonly string[] = [
   ProductType.ORTHOPHOTO,

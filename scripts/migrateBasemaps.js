@@ -38,10 +38,10 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { SourceType, PersistedBasemapSchema } = require('@map-colonies/app-shared');
-const { Domain, OGC_ImageryProtocolType, PROPRIETARY_ImageryProtocolType } = require('@map-colonies/types');
+const { SourceType, PersistedBasemapSchema, BASEMAP_SUPPORTED_PROTOCOLS } = require('@map-colonies/app-shared');
+const { Domain } = require('@map-colonies/types');
 
-const PROTOCOLS = new Set([...Object.values(OGC_ImageryProtocolType), ...Object.values(PROPRIETARY_ImageryProtocolType)]);
+const PROTOCOLS = new Set(BASEMAP_SUPPORTED_PROTOCOLS);
 const TILE_MATRIX_SET_TOKEN = '{TileMatrixSet}';
 const LAYER_TYPE_SUFFIX = '_LAYER';
 const RESOLVE_WMTS_AS_EXTERNAL_ARG = '--resolve-wmts-as-external';
