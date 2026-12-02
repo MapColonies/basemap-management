@@ -109,34 +109,45 @@ export type components = {
         template: string;
       }[];
     };
-    /** @description Serving protocol of an external layer. The supported values come from the shared imagery protocol list (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS). Enforced by the service at request-validation time; the schema stays an open string here so the list can grow in `@map-colonies/types` without a spec change. */
-    protocol: string;
+    /**
+     * @description Serving protocol of an external layer. The supported values come from the shared imagery protocol list (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS). Enforced by the service at request-validation time; the schema stays an open string here so the list can grow in `@map-colonies/types` without a spec change.
+     * @enum {string}
+     */
+    protocol: 'WMS' | 'WMTS' | 'XYZ' | 'OSM' | 'MAPBOX_STYLE' | 'BING_MAPS';
     /**
      * @description Catalog domain of a catalog resource. Only RASTER is currently supported (VECTOR is future scope).
      * @enum {string}
      */
     domain: 'RASTER';
-    /** @description Identifies a raster catalog product by productId + productType. This is also the persisted/portable identity - there is no environment-specific id. Both fields are optional: a missing, empty or unknown value is accepted. If both are missing/empty/unknown, the layer is returned with status UNRESOLVED. */
+    /** @description Identifies a raster catalog product by productId + productType. This is also the persisted/portable identity - there is no environment-specific id. An empty or unrecognized productId (with a valid productType) still resolves the layer as UNRESOLVED rather than failing the request. */
     rasterUniqueness: {
       /** @description Raster catalog product id */
-      productId?: string | null;
-      /** @description Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto) */
-      productType?: string | null;
+      productId: string;
+      /**
+       * @description Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto)
+       * @enum {string}
+       */
+      productType:
+        | 'Orthophoto'
+        | 'OrthophotoHistory'
+        | 'OrthophotoBest'
+        | 'RasterMap'
+        | 'RasterMapBest'
+        | 'RasterAid'
+        | 'RasterAidBest'
+        | 'RasterVector'
+        | 'RasterVectorBest';
     };
     /** @description A persisted thumbnail reference. The binary image itself lives in data-service (uploaded via catalog-web-app-bff); only its URL is part of the Basemap configuration. */
     basemapThumbnail: {
       url: string;
-      /** @enum {number} */
-      width: 128;
-      /** @enum {number} */
-      height: 128;
     };
     /** @description The resolved catalog layer record (its product reference; all other record fields pass through). */
     layerRasterRecord: {
       /** @description Raster catalog product id */
-      productId?: string | null;
+      productId: string;
       /** @description Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto) */
-      productType?: string | null;
+      productType: string;
     };
     /** @description A catalog resource reference, persisted and exported as one. Accepted by POST/PUT. */
     catalogResourceLayerSource: {
@@ -171,7 +182,9 @@ export type components = {
     basemapLayerSourceInput: components['schemas']['catalogResourceLayerSource'] | components['schemas']['externalLayerSource'];
     basemapLayerInput: {
       id: string;
+      /** @description Zero-based rendering order of this layer among the Basemap's layers; lower values render first (bottom). */
       order: number;
+      /** @description Layer opacity, from 0 (fully transparent) to 1 (fully opaque). */
       opacity: number;
       /** @description Only meaningful for layer sources eligible for 3D model draping. Omitted entirely for ineligible sources - never sent as false/disabled. */
       shouldBeUsedInModelDraping?: boolean;
@@ -227,7 +240,9 @@ export type components = {
     /** @description A Basemap layer as returned by reads, write responses and the import review. A catalog source is RESOLVED only when both the catalog record and its map server capability were found (layer and capabilities are then set); otherwise it is UNRESOLVED and layer and capabilities are null. External sources are always RESOLVED. */
     basemapLayerOutput: {
       id: string;
+      /** @description Zero-based rendering order of this layer among the Basemap's layers; lower values render first (bottom). */
       order: number;
+      /** @description Layer opacity, from 0 (fully transparent) to 1 (fully opaque). */
       opacity: number;
       /** @description Only meaningful for layer sources eligible for 3D model draping. */
       shouldBeUsedInModelDraping?: boolean;

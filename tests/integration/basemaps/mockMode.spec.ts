@@ -12,7 +12,7 @@ import type { Application } from 'express';
 import type { DependencyContainer } from 'tsyringe';
 import { createBasemapSchema } from '@map-colonies/app-shared';
 import { CapabilityWMTSSchema } from '@map-colonies/wmts-client';
-import type { paths, operations } from '@openapi';
+import type { paths, operations, components } from '@openapi';
 import { getApp } from '@src/app';
 import { SERVICES } from '@common/constants';
 import { initConfig } from '@src/common/config';
@@ -330,7 +330,9 @@ describe('BASEMAP_MOCK_DATA', () => {
     it('creates, updates and deletes in memory, with role validation still applied', async () => {
       const { id: fixtureId, ...writeInput } = MOCK_PERSISTED_BASEMAPS[0]!;
 
-      const createResponse = await requestSender.createBasemap({ requestBody: { ...writeInput, name: 'Created in mock mode' } });
+      const createResponse = await requestSender.createBasemap({
+        requestBody: { ...writeInput, name: 'Created in mock mode' } as unknown as components['schemas']['basemapWriteInput'],
+      });
 
       expect(createResponse.status).toBe(httpStatusCodes.CREATED);
       expect(createResponse).toSatisfyApiSpec();
@@ -341,7 +343,7 @@ describe('BASEMAP_MOCK_DATA', () => {
 
       const updateResponse = await requestSender.updateBasemap({
         pathParams: { basemapId: created.id },
-        requestBody: { ...writeInput, name: 'Renamed', isCurrent: false },
+        requestBody: { ...writeInput, name: 'Renamed', isCurrent: false } as unknown as components['schemas']['basemapWriteInput'],
       });
 
       expect(updateResponse.status).toBe(httpStatusCodes.OK);
@@ -349,7 +351,10 @@ describe('BASEMAP_MOCK_DATA', () => {
 
       const invalidResponse = await requestSender.updateBasemap({
         pathParams: { basemapId: created.id },
-        requestBody: { ...writeInput, layers: [...writeInput.layers, { ...writeInput.layers[0]!, id: 'duplicate-order' }] },
+        requestBody: {
+          ...writeInput,
+          layers: [...writeInput.layers, { ...writeInput.layers[0]!, id: 'duplicate-order' }],
+        } as unknown as components['schemas']['basemapWriteInput'],
       });
 
       expect(invalidResponse.status).toBe(httpStatusCodes.BAD_REQUEST);

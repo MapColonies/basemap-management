@@ -7,7 +7,7 @@ import type { BasemapLayerInput, BasemapWriteInput } from '@src/basemaps/models/
 function baseInput(): BasemapWriteInput {
   return {
     name: 'Satellite Europe',
-    thumbnail: { url: 'https://example.com/thumb.png', width: 128, height: 128 },
+    thumbnail: { url: 'https://example.com/thumb.png' },
     isCurrent: false,
     isForPreview: false,
     layers: [
@@ -51,7 +51,7 @@ describe('validateBasemapWriteInput', () => {
   });
 
   it('rejects a missing thumbnail url', () => {
-    const input = { ...baseInput(), thumbnail: { url: '', width: 128 as const, height: 128 as const } };
+    const input = { ...baseInput(), thumbnail: { url: '' } };
 
     expect(() => validateBasemapWriteInput(input)).toThrow(/thumbnail/);
   });
@@ -72,16 +72,24 @@ describe('validateBasemapWriteInput', () => {
 
   it.each([
     ['an empty productId', { productId: '', productType: ProductType.ORTHOPHOTO }],
-    ['a null productId', { productId: null, productType: ProductType.ORTHOPHOTO }],
-    ['no productId', { productType: ProductType.ORTHOPHOTO }],
-    ['no productType', { productId: '12345' }],
     ['an unrecognized productType', { productId: '12345', productType: 'NotARealProductType' as ProductType }],
-    ['an empty uniqueness', {}],
   ])('accepts a CATALOG_RESOURCE layer with %s - it resolves as UNRESOLVED instead of failing the request', (_label, uniqueness) => {
     const input = baseInput();
     input.layers[0] = { ...layerAt(input, 0), source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness } };
 
     expect(() => validateBasemapWriteInput(input)).not.toThrow();
+  });
+
+  it.each<[string, unknown]>([
+    ['a null productId', { productId: null, productType: ProductType.ORTHOPHOTO }],
+    ['no productId', { productType: ProductType.ORTHOPHOTO }],
+    ['no productType', { productId: '12345' }],
+    ['an empty uniqueness', {}],
+  ])('rejects a CATALOG_RESOURCE layer with %s - productId/productType are required', (_label, uniqueness) => {
+    const input = baseInput();
+    input.layers[0] = { ...layerAt(input, 0), source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness } } as BasemapLayerInput;
+
+    expect(() => validateBasemapWriteInput(input)).toThrow();
   });
 
   it('rejects an EXTERNAL layer with an unrecognized protocol', () => {

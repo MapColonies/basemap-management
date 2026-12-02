@@ -5,6 +5,7 @@ import type { TypedRequestHandlers } from '@openapi';
 import { SERVICES } from '@common/constants';
 import { getUploadedFile } from '@common/multipart';
 import { BasemapImportExportManager } from '../models/basemapImportExportManager';
+import { toApiBasemap } from './apiResponse';
 
 const ZIP_CONTENT_TYPE = 'application/zip';
 
@@ -33,7 +34,7 @@ export class BasemapImportExportController {
     try {
       const file = getUploadedFile(req, 'package');
       const review = await this.manager.validateImport(file.buffer);
-      return res.status(httpStatus.OK).json(review);
+      return res.status(httpStatus.OK).json(toApiBasemap(review));
     } catch (error) {
       this.logger.error({ msg: 'failed to validate basemap import package', err: error });
       return next(error);

@@ -236,29 +236,36 @@ describe('standalone migration bundle', () => {
       });
     });
 
-    it('should leave unparsable WMTS urls unresolved with a warning', () => {
+    it('should leave unparsable WMTS urls unresolved with a warning, failing schema validation (productId/productType are required)', () => {
       const result = run(bundlePath, ['-i', INPUT, '-o', OUTPUT]);
       const basemaps = parseOutput(result);
 
-      expect(findLayer(basemaps, 'wmts-no-token')?.source).toMatchObject({ uniqueness: { productId: null, productType: null } });
-      expect(findLayer(basemaps, 'wmts-no-product-type')?.source).toMatchObject({ uniqueness: { productId: 'NO_DASH', productType: null } });
+      expect(findLayer(basemaps, 'wmts-no-token')).toBeUndefined();
+      expect(findLayer(basemaps, 'wmts-no-product-type')).toBeUndefined();
       expect(result.stderr).toContain(
         'warning: layer "wmts-no-token" has a WMTS url that could not be parsed into productId/productType - left unresolved'
       );
+      expect(result.stderr).toContain(
+        'error: basemap "WMTS with unparsable urls" (bm-wmts-unresolved) failed schema validation and was dropped from the output:'
+      );
+      expect(result.stderr).toContain('  - layers.0.source.uniqueness.productId: ');
     });
 
     it('should omit empty basemaps, drop invalid ones with their validation issues, and exit with 1', () => {
       const result = run(bundlePath, ['-i', INPUT, '-o', OUTPUT]);
       const ids = parseOutput(result).map((basemap) => basemap.id);
 
-      expect(ids).toEqual(['bm-wmts-and-xyz', 'bm-wmts-unresolved', 'bm-unknown-protocol']);
+      expect(ids).toEqual(['bm-wmts-and-xyz', 'bm-unknown-protocol']);
       expect(result.stderr).toContain('warning: basemap "Empty layers" (bm-empty) has no baseRasterLayers - omitted from output');
       expect(result.stderr).toContain('warning: basemap "Missing layers" (bm-missing-layers) has no baseRasterLayers - omitted from output');
       expect(result.stderr).toContain(
         'error: basemap "Invalid after migration" (bm-invalid) failed schema validation and was dropped from the output:'
       );
       expect(result.stderr).toContain('  - layers.0.opacity: ');
-      expect(result.stdout).toBe(`migrated 3/6 basemaps (2 omitted for having no baseRasterLayers, resolveWmtsAsExternal=false) -> ${OUTPUT}\n`);
+      expect(result.stderr).toContain(
+        'error: basemap "WMTS with unparsable urls" (bm-wmts-unresolved) failed schema validation and was dropped from the output:'
+      );
+      expect(result.stdout).toBe(`migrated 2/6 basemaps (2 omitted for having no baseRasterLayers, resolveWmtsAsExternal=false) -> ${OUTPUT}\n`);
       expect(result.status).toBe(1);
     });
   });

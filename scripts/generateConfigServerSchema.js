@@ -29,6 +29,7 @@ const prettier = require('prettier');
 const { z } = require('zod');
 const { PersistedBasemapSchema } = require('@map-colonies/app-shared');
 const { zodToJsonSchema } = require('zod-to-json-schema');
+const { PROTOCOLS, RASTER_PRODUCT_TYPES } = require('../src/basemaps/models/types.ts');
 
 const DEFAULT_OUTPUT = path.join(__dirname, '..', 'schemas', 'v1.schema.json');
 const { configServer } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'default.json'), 'utf8'));
@@ -80,6 +81,24 @@ function applyUniquenessRules(jsonSchema) {
   return jsonSchema;
 }
 
+/**
+ * Tags `uniqueness.productType`/`details.protocol` (inside the layer `source` union) with the service's
+ * own current known-value list (`RASTER_PRODUCT_TYPES`/`PROTOCOLS` in `src/basemaps/models/types.js`),
+ * the same documentation hint `openapi/schemas/rasterUniqueness.cts`/`externalLayerDetails.cts` add to
+ * openapi3.yaml - `zod-to-json-schema` has no equivalent of zod-to-openapi's `.openapi()` metadata, so
+ * this schema is tagged by hand instead. Both fields stay the plain, unconstrained `z.string()` they are
+ * in app-shared: the real membership check happens at resolution time, not through this schema, so the
+ * list can keep growing without a spec change.
+ */
+function applyEnumHints(jsonSchema) {
+  const sourceBranches = jsonSchema.properties.basemaps.items.properties.layers.items.properties.source.anyOf;
+  const catalogResourceSource = sourceBranches.find((branch) => branch.properties.type.const === 'CATALOG_RESOURCE');
+  const externalSource = sourceBranches.find((branch) => branch.properties.type.const === 'EXTERNAL');
+  catalogResourceSource.properties.uniqueness.properties.productType.enum = [...RASTER_PRODUCT_TYPES];
+  externalSource.properties.details.properties.protocol.enum = [...PROTOCOLS];
+  return jsonSchema;
+}
+
 function buildSchema(schemaId = DEFAULT_SCHEMA_ID) {
   const ConfigServerDocumentSchema = z.object({ basemaps: z.array(PersistedBasemapSchema) });
   const jsonSchema = zodToJsonSchema(ConfigServerDocumentSchema, {
@@ -91,6 +110,7 @@ function buildSchema(schemaId = DEFAULT_SCHEMA_ID) {
     throw new Error('the generated schema contains a $ref; it must be fully inlined');
   }
   applyUniquenessRules(jsonSchema);
+  applyEnumHints(jsonSchema);
 
   return { $id: schemaId, title: TITLE, description: DESCRIPTION, ...jsonSchema };
 }

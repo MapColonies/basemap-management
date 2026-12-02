@@ -90,8 +90,8 @@ describe('basemaps', () => {
     requestSender = await createRequestSender<paths, operations>('openapi3.yaml', app);
   });
 
-  function readyThumbnail(): { url: string; width: 128; height: 128 } {
-    return { url: `data:image/png;base64,${buildPngBuffer().toString('base64')}`, width: DIMENSION, height: DIMENSION };
+  function readyThumbnail(): { url: string } {
+    return { url: `data:image/png;base64,${buildPngBuffer().toString('base64')}` };
   }
 
   describe('removed thumbnail upload endpoint', () => {
@@ -330,9 +330,9 @@ describe('basemaps', () => {
       expect(body.layers[0]?.source).toEqual({ type: SourceType.EXTERNAL, status: Status.RESOLVED, details });
     });
 
-    it('accepts a catalog layer with an incomplete uniqueness and returns it as UNRESOLVED on GET', async () => {
+    it('accepts a catalog layer with an unrecognized (but present) uniqueness and returns it as UNRESOLVED on GET', async () => {
       const thumbnail = readyThumbnail();
-      const uniqueness = { productId: null, productType: ProductType.ORTHOPHOTO };
+      const uniqueness = { productId: 'unknown-product', productType: ProductType.ORTHOPHOTO };
       const createResponse = await request(app)
         .post('/basemaps')
         .send({
@@ -356,6 +356,60 @@ describe('basemaps', () => {
         layer: null,
         capabilities: null,
       });
+    });
+
+    it('rejects a catalog layer with a null productId with 400 (productId/productType are required)', async () => {
+      const thumbnail = readyThumbnail();
+
+      const response = await request(app)
+        .post('/basemaps')
+        .send({
+          name: 'Incomplete',
+          thumbnail,
+          isCurrent: false,
+          isForPreview: false,
+          layers: [
+            {
+              id: 'l1',
+              order: 0,
+              opacity: 1,
+              source: {
+                type: SourceType.CATALOG_RESOURCE,
+                domain: Domain.RASTER,
+                uniqueness: { productId: null, productType: ProductType.ORTHOPHOTO },
+              },
+            },
+          ],
+        });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
+    });
+
+    it('rejects a catalog layer with an out-of-list productType with 400 (the OpenAPI schema now documents a known-value enum)', async () => {
+      const thumbnail = readyThumbnail();
+
+      const response = await request(app)
+        .post('/basemaps')
+        .send({
+          name: 'Bad product type',
+          thumbnail,
+          isCurrent: false,
+          isForPreview: false,
+          layers: [
+            {
+              id: 'l1',
+              order: 0,
+              opacity: 1,
+              source: {
+                type: SourceType.CATALOG_RESOURCE,
+                domain: Domain.RASTER,
+                uniqueness: { productId: 'x', productType: 'NotARealProductType' },
+              },
+            },
+          ],
+        });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
     it('still rejects a catalog layer whose uniqueness values have the wrong JSON type with 400', async () => {

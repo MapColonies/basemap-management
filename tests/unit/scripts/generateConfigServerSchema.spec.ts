@@ -92,11 +92,6 @@ const VALID_CONFIGS: [string, unknown][] = [
   ['an empty basemap collection', { basemaps: [] }],
   ['all mock-mode fixtures (multiple basemaps, catalog and external layers, unknown product)', { basemaps: MOCK_PERSISTED_BASEMAPS }],
   ['a basemap with no layers', { basemaps: [basemapWith({ layers: [] })] }],
-  [
-    'a catalog layer whose uniqueness fields are null',
-    withLayer({ ...catalogLayer, source: { ...catalogLayer.source, uniqueness: { productId: null, productType: null } } }),
-  ],
-  ['a catalog layer whose uniqueness fields are omitted', withLayer({ ...catalogLayer, source: { ...catalogLayer.source, uniqueness: {} } })],
   ['a layer without shouldBeUsedInModelDraping', withLayer({ ...catalogLayer, shouldBeUsedInModelDraping: undefined })],
   [
     'an external layer with provider-specific extras (extras is .passthrough())',
@@ -114,8 +109,7 @@ const INVALID_CONFIGS: [string, unknown][] = [
   ['a basemap without a name', { basemaps: [basemapWith({ name: undefined })] }],
   ['an empty name', { basemaps: [basemapWith({ name: '' })] }],
   ['a non-boolean role flag', { basemaps: [basemapWith({ isCurrent: 'yes' })] }],
-  ['a thumbnail that is not 128x128', { basemaps: [basemapWith({ thumbnail: { url: 'data:', width: 64, height: 128 } })] }],
-  ['a thumbnail without a url', { basemaps: [basemapWith({ thumbnail: { width: 128, height: 128 } })] }],
+  ['a thumbnail without a url', { basemaps: [basemapWith({ thumbnail: {} })] }],
   ['layers that is not an array', { basemaps: [basemapWith({ layers: {} })] }],
   ['a layer without an id', withLayer({ ...catalogLayer, id: undefined })],
   ['a negative layer order', withLayer({ ...catalogLayer, order: -1 })],
@@ -126,6 +120,11 @@ const INVALID_CONFIGS: [string, unknown][] = [
   ['an unknown catalog domain', withLayer({ ...catalogLayer, source: { ...catalogLayer.source, domain: 'VECTOR' } })],
   ['a catalog layer without uniqueness', withLayer({ ...catalogLayer, source: { type: 'CATALOG_RESOURCE', domain: 'RASTER' } })],
   ['a non-string productId', withLayer({ ...catalogLayer, source: { ...catalogLayer.source, uniqueness: { productId: 1 } } })],
+  [
+    'a catalog layer whose uniqueness fields are null',
+    withLayer({ ...catalogLayer, source: { ...catalogLayer.source, uniqueness: { productId: null, productType: null } } }),
+  ],
+  ['a catalog layer whose uniqueness fields are omitted', withLayer({ ...catalogLayer, source: { ...catalogLayer.source, uniqueness: {} } })],
   ['an external layer without details', withLayer({ ...externalLayer, source: { type: 'EXTERNAL' } })],
   ['external details without a url', withLayer({ ...externalLayer, source: { type: 'EXTERNAL', details: { protocol: 'XYZ', name: 'n' } } })],
   ['a non-string external protocol', withLayer({ ...externalLayer, source: { type: 'EXTERNAL', details: { protocol: 1, name: 'n', url: 'u' } } })],
@@ -134,13 +133,16 @@ const INVALID_CONFIGS: [string, unknown][] = [
 const UNKNOWN_KEY_CONFIGS: [string, unknown][] = [
   ['the root config', { basemaps: [], unknown: 1 }],
   ['a basemap', { basemaps: [basemapWith({ unknown: 1 })] }],
-  ['a thumbnail', { basemaps: [basemapWith({ thumbnail: { url: 'data:', width: 128, height: 128, unknown: 1 } })] }],
+  ['a thumbnail', { basemaps: [basemapWith({ thumbnail: { url: 'data:', unknown: 1 } })] }],
   ['a layer', withLayer({ ...catalogLayer, unknown: 1 })],
   [
     'a catalog source (read-time resolution fields)',
     withLayer({ ...catalogLayer, source: { ...catalogLayer.source, status: 'RESOLVED', layer: null, capabilities: null } }),
   ],
-  ['a catalog uniqueness', withLayer({ ...catalogLayer, source: { ...catalogLayer.source, uniqueness: { productId: 'p', unknown: 1 } } })],
+  [
+    'a catalog uniqueness',
+    withLayer({ ...catalogLayer, source: { ...catalogLayer.source, uniqueness: { productId: 'p', productType: 'Orthophoto', unknown: 1 } } }),
+  ],
   ['an external source', withLayer({ ...externalLayer, source: { ...externalLayer.source, unknown: 1 } })],
   [
     'external details (provider-specific keys belong in extras)',
@@ -181,7 +183,7 @@ function bmmConflicts(config: { basemaps: unknown[] }): string[] {
 
 const KNOWN_GAPS: [string, unknown][] = [
   ['a blank (whitespace-only) name', { basemaps: [basemapWith({ name: '   ' })] }],
-  ['a blank thumbnail url', { basemaps: [basemapWith({ thumbnail: { url: ' ', width: 128, height: 128 } })] }],
+  ['a blank thumbnail url', { basemaps: [basemapWith({ thumbnail: { url: ' ' } })] }],
   [
     'blank external details name/url',
     withLayer({ ...externalLayer, source: { type: 'EXTERNAL', details: { protocol: 'XYZ', name: ' ', url: ' ' } } }),

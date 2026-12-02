@@ -15,13 +15,14 @@ import type { Basemap } from '@src/basemaps/models/types';
 const DIMENSION = 128;
 const KNOWN_PRODUCT_ID = '12345';
 const WMTS_LINK_NAME = '12345-Orthophoto';
+const KNOWN_UNIQUENESS = { productId: KNOWN_PRODUCT_ID, productType: ProductType.ORTHOPHOTO };
 const RESOLVED_LAYER = {
+  ...KNOWN_UNIQUENESS,
   id: 'record-1',
   productName: 'France Satellite',
   links: [{ protocol: 'WMTS', name: WMTS_LINK_NAME, url: 'https://mapproxy/wmts' }],
 };
 const CAPABILITY = { id: WMTS_LINK_NAME, format: ['image/jpeg'], style: [{ value: 'default', isDefault: 'true' }], tileMatrixSet: [], url: [] };
-const KNOWN_UNIQUENESS = { productId: KNOWN_PRODUCT_ID, productType: ProductType.ORTHOPHOTO };
 
 function buildPngBuffer(): Buffer {
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -45,7 +46,7 @@ describe('BasemapImportExportManager', () => {
     const logger = await jsLogger({ enabled: false });
     rasterCatalogClient = {
       // eslint-disable-next-line @typescript-eslint/require-await
-      resolveLayer: vi.fn(async (_domain: Domain.RASTER, uniqueness: { productId?: string | null }) =>
+      resolveLayer: vi.fn(async (_domain: Domain.RASTER, uniqueness: { productId: string }) =>
         uniqueness.productId === KNOWN_PRODUCT_ID ? RESOLVED_LAYER : null
       ),
     };
@@ -56,7 +57,7 @@ describe('BasemapImportExportManager', () => {
 
     existingBasemap = await basemapsManager.create({
       name: 'Existing Current',
-      thumbnail: { url: 'https://example.com/thumb.png', width: DIMENSION, height: DIMENSION },
+      thumbnail: { url: 'https://example.com/thumb.png' },
       isCurrent: true,
       isForPreview: false,
       layers: [
@@ -92,7 +93,7 @@ describe('BasemapImportExportManager', () => {
     it('passes an external layer through unchanged', async () => {
       const basemap = await basemapsManager.create({
         name: 'External Only',
-        thumbnail: { url: 'https://example.com/thumb.png', width: DIMENSION, height: DIMENSION },
+        thumbnail: { url: 'https://example.com/thumb.png' },
         isCurrent: false,
         isForPreview: false,
         layers: [
@@ -180,7 +181,6 @@ describe('BasemapImportExportManager', () => {
         },
       ]);
       expect(review.id).toBe('DUMMY');
-      expect(review.thumbnail).toMatchObject({ width: DIMENSION, height: DIMENSION });
       expect(review.thumbnail.url).toMatch(/^data:image\/png;base64,/);
     });
 

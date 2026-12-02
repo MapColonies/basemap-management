@@ -231,7 +231,7 @@ function migrateBasemap({ oldBasemap, layerEntries }, options, warnings) {
     name: oldBasemap.title,
     isCurrent: oldBasemap.isCurrent ?? false,
     isForPreview: false,
-    thumbnail: { url: oldBasemap.thumbnail, width: 128, height: 128 },
+    thumbnail: { url: oldBasemap.thumbnail },
     layers: layerEntries.map(({ oldLayer, location }) => migrateLayer(oldLayer, location, options, warnings)),
   };
 }

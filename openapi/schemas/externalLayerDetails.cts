@@ -4,16 +4,23 @@ import type * as Zod from 'zod';
 import type { RegisterContext } from './types.cts';
 import type { ExtendExistingModule } from './extendExisting.cts';
 import type { DescribeWithAddendumModule } from './describeWithAddendum.cts';
+import type { PROTOCOLS as ProtocolsConst } from '../../src/basemaps/models/types.ts';
 
 const shared = require('@map-colonies/app-shared') as typeof AppShared;
 const { extendExisting } = require('./extendExisting.cts') as ExtendExistingModule;
 const { describeWithAddendum } = require('./describeWithAddendum.cts') as DescribeWithAddendumModule;
+const { PROTOCOLS } = require('../../src/basemaps/models/types.ts') as { PROTOCOLS: typeof ProtocolsConst };
 
 /**
  * Leaf: the open string `protocol` field, named so `externalLayerDetails` can `$ref` it. What the field
- * means and its supported values live on `ExternalLayerDetailsSchema.shape.protocol` in app-shared; only
- * the note on *why* the OpenAPI schema stays an open string (an OpenAPI-documentation choice, not a
- * validation fact) is added here.
+ * means lives on `ExternalLayerDetailsSchema.shape.protocol` in app-shared; `protocol` itself stays the
+ * plain, unconstrained `z.string()` it is there (app-shared, and every other direct caller of that
+ * schema, still accepts any string), but this service's own current known-value list (`PROTOCOLS`) is
+ * tagged on via `.openapi({ enum })`. `basemapValidation.ts` already rejects an out-of-list protocol
+ * (`ValidationError`), so this doesn't change whether a bad value is accepted - it's now *also* rejected
+ * one layer earlier, by `express-openapi-validator` against the generated openapi3.yaml, before the
+ * request reaches that check. `document.cts`'s equivalence guard knows to allow exactly this one
+ * documented divergence from the (enum-less) app-shared reference (see `DOCUMENTATION_ENUM_PATH_SUFFIXES`).
  */
 function registerProtocol(ctx: RegisterContext): Zod.ZodTypeAny {
   return ctx.register(
@@ -21,7 +28,7 @@ function registerProtocol(ctx: RegisterContext): Zod.ZodTypeAny {
     describeWithAddendum(
       shared.ExternalLayerDetailsSchema.shape.protocol,
       'Enforced by the service at request-validation time; the schema stays an open string here so the list can grow in `@map-colonies/types` without a spec change.'
-    )
+    ).openapi({ enum: [...PROTOCOLS] })
   );
 }
 
