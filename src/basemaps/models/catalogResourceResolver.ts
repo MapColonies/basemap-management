@@ -6,8 +6,8 @@ import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { SERVICES } from '@common/constants';
 import { RASTER_CATALOG_CLIENT, type IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import { MAP_SERVER_CAPABILITIES_CLIENT, type IMapServerCapabilitiesClient } from '@src/clients/mapServer/mapServerCapabilitiesClient';
-import { ImageryProtocolType, type LayerRasterRecord } from './catalogTypes';
-import { Status, type BasemapLayerSourceInput, type BasemapLayerSourceOutput, type CatalogResourceLayerSource } from './types';
+import type { LayerRasterRecord } from './catalogTypes';
+import { Status, ImageryProtocolType, type BasemapLayerSourceInput, type BasemapLayerSourceOutput, type CatalogResourceLayerSource } from './types';
 
 const WMTS_PROTOCOL = ImageryProtocolType.WMTS;
 const wmtsLinkSchema = z.object({ protocol: z.literal(WMTS_PROTOCOL), name: z.string() }).passthrough();
