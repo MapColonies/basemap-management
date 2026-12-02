@@ -328,7 +328,8 @@ describe('BASEMAP_MOCK_DATA', () => {
     });
 
     it('creates, updates and deletes in memory, with role validation still applied', async () => {
-      const { id: fixtureId, ...writeInput } = MOCK_PERSISTED_BASEMAPS[0]!;
+      const { id: fixtureId, ...fixture } = MOCK_PERSISTED_BASEMAPS[0]!;
+      const writeInput = { ...fixture, layers: fixture.layers.filter((layer) => !UNRESOLVED_LAYER_IDS.includes(layer.id)) };
 
       const createResponse = await requestSender.createBasemap({
         requestBody: { ...writeInput, name: 'Created in mock mode' } as unknown as components['schemas']['basemapWriteInput'],

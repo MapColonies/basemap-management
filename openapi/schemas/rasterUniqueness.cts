@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/naming-convention */
 import type * as AppShared from '@map-colonies/app-shared';
 import type * as Zod from 'zod';
+import type { RASTER_PRODUCT_TYPES as RasterProductTypesConst } from '../../src/basemaps/models/types.ts';
 import type { RegisterContext } from './types.cts';
 import type { ExtendExistingModule } from './extendExisting.cts';
 import type { DescribeWithAddendumModule } from './describeWithAddendum.cts';
-import type { RASTER_PRODUCT_TYPES as RasterProductTypesConst } from '../../src/basemaps/models/types.ts';
 
 const shared = require('@map-colonies/app-shared') as typeof AppShared;
 const { extendExisting } = require('./extendExisting.cts') as ExtendExistingModule;

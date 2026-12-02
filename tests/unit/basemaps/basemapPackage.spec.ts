@@ -220,8 +220,25 @@ describe('basemap package write/read round-trip', () => {
     ['no productId', { productType: 'Orthophoto' }],
     ['a null productId', { productId: null, productType: 'Orthophoto' }],
     ['an empty uniqueness', {}],
-  ])('accepts a CATALOG_RESOURCE layer with %s (it resolves as UNRESOLVED on review)', async (_label, uniqueness) => {
+  ])('rejects a CATALOG_RESOURCE layer with %s (productId/productType are now required)', async (_label, uniqueness) => {
     const portable = buildPortable();
+    const zip = new jsZip();
+    zip.file(
+      'basemap.json',
+      JSON.stringify({
+        ...portable,
+        layers: [{ id: 'l1', order: 0, opacity: 1, source: { type: 'CATALOG_RESOURCE', domain: 'RASTER', uniqueness } }],
+      })
+    );
+    zip.file('thumbnail.png', buildPngBuffer());
+    const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+
+    await expect(readBasemapPackage(buffer)).rejects.toThrow(/productId\/productType are required strings/);
+  });
+
+  it('accepts a CATALOG_RESOURCE layer with a full uniqueness', async () => {
+    const portable = buildPortable();
+    const uniqueness = { productId: 'p', productType: 'Orthophoto' };
     const zip = new jsZip();
     zip.file(
       'basemap.json',
@@ -249,7 +266,7 @@ describe('basemap package write/read round-trip', () => {
     zip.file('thumbnail.png', buildPngBuffer());
     const buffer = await zip.generateAsync({ type: 'nodebuffer' });
 
-    await expect(readBasemapPackage(buffer)).rejects.toThrow(/must be strings when present/);
+    await expect(readBasemapPackage(buffer)).rejects.toThrow(/productId\/productType are required strings/);
   });
 
   it('rejects a layer with an unrecognized source.type', async () => {

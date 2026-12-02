@@ -19,6 +19,8 @@ const KNOWN_UNIQUENESS = { productId: KNOWN_PRODUCT_ID, productType: ProductType
 const RESOLVED_LAYER = {
   ...KNOWN_UNIQUENESS,
   id: 'record-1',
+  productId: KNOWN_PRODUCT_ID,
+  productType: 'Orthophoto',
   productName: 'France Satellite',
   links: [{ protocol: 'WMTS', name: WMTS_LINK_NAME, url: 'https://mapproxy/wmts' }],
 };

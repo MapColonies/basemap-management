@@ -14,7 +14,7 @@ export type paths = {
     /** List all Basemaps */
     get: operations['listBasemaps'];
     put?: never;
-    /** Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. */
+    /** Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there. */
     post: operations['createBasemap'];
     delete?: never;
     options?: never;
@@ -48,7 +48,7 @@ export type paths = {
     };
     /** Get a single Basemap */
     get: operations['getBasemap'];
-    /** Fully replace a Basemap */
+    /** Fully replace a Basemap. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there. */
     put: operations['updateBasemap'];
     post?: never;
     /** Delete a Basemap */
@@ -283,6 +283,15 @@ export type components = {
         'application/json': components['schemas']['error'];
       };
     };
+    /** @description Bad Gateway - a dependency (e.g. the Raster Catalog) could not be reached */
+    badGateway: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['error'];
+      };
+    };
   };
   parameters: {
     basemapId: components['schemas']['basemapId'];
@@ -337,6 +346,7 @@ export interface operations {
         };
       };
       400: components['responses']['badRequest'];
+      502: components['responses']['badGateway'];
     };
   };
   validateBasemapImport: {
@@ -419,6 +429,7 @@ export interface operations {
       };
       400: components['responses']['badRequest'];
       404: components['responses']['notFound'];
+      502: components['responses']['badGateway'];
     };
   };
   deleteBasemap: {

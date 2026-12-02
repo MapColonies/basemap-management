@@ -96,8 +96,16 @@ describe('generated OpenAPI document', () => {
       expect(at(document.paths, '/basemaps/{basemapId}', 'put', 'responses')).toMatchObject({
         '400': { $ref: '#/components/responses/badRequest' },
         '404': { $ref: '#/components/responses/notFound' },
+        '502': { $ref: '#/components/responses/badGateway' },
+      });
+      expect(at(document.paths, '/basemaps', 'post', 'responses')).toMatchObject({
+        '400': { $ref: '#/components/responses/badRequest' },
+        '502': { $ref: '#/components/responses/badGateway' },
       });
       expect(document.components?.responses?.badRequest).toMatchObject({
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/error' } } },
+      });
+      expect(document.components?.responses?.badGateway).toMatchObject({
         content: { 'application/json': { schema: { $ref: '#/components/schemas/error' } } },
       });
       expect(document.security).toEqual([{}]);
