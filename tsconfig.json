@@ -1,6 +1,8 @@
 {
   "extends": "@map-colonies/tsconfig/tsconfig-app",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
     "baseUrl": ".",
     "paths": {
       "@src/*": ["src/*"],

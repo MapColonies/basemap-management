@@ -18,17 +18,9 @@
             "properties": {
               "url": {
                 "type": "string"
-              },
-              "width": {
-                "type": "number",
-                "const": 128
-              },
-              "height": {
-                "type": "number",
-                "const": 128
               }
             },
-            "required": ["url", "width", "height"],
+            "required": ["url"],
             "additionalProperties": false,
             "description": "A persisted thumbnail reference. The binary image itself lives in data-service (uploaded via catalog-web-app-bff); only its URL is part of the Basemap configuration."
           },
@@ -50,12 +42,14 @@
                 },
                 "order": {
                   "type": "integer",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "Zero-based rendering order of this layer among the Basemap's layers; lower values render first (bottom)."
                 },
                 "opacity": {
                   "type": "number",
                   "minimum": 0,
-                  "maximum": 1
+                  "maximum": 1,
+                  "description": "Layer opacity, from 0 (fully transparent) to 1 (fully opaque)."
                 },
                 "shouldBeUsedInModelDraping": {
                   "type": "boolean",
@@ -79,16 +73,28 @@
                           "type": "object",
                           "properties": {
                             "productId": {
-                              "type": ["string", "null"],
+                              "type": "string",
                               "description": "Raster catalog product id"
                             },
                             "productType": {
-                              "type": ["string", "null"],
-                              "description": "Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto)"
+                              "type": "string",
+                              "description": "Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto)",
+                              "enum": [
+                                "Orthophoto",
+                                "OrthophotoHistory",
+                                "OrthophotoBest",
+                                "RasterMap",
+                                "RasterMapBest",
+                                "RasterAid",
+                                "RasterAidBest",
+                                "RasterVector",
+                                "RasterVectorBest"
+                              ]
                             }
                           },
+                          "required": ["productId", "productType"],
                           "additionalProperties": false,
-                          "description": "Identifies a raster catalog product by productId + productType. This is also the persisted/portable identity - there is no environment-specific id. Both fields are optional: a missing, empty or unknown value is accepted."
+                          "description": "Identifies a raster catalog product by productId + productType. This is also the persisted/portable identity - there is no environment-specific id."
                         }
                       },
                       "required": ["type", "domain", "uniqueness"],
@@ -107,7 +113,8 @@
                           "properties": {
                             "protocol": {
                               "type": "string",
-                              "description": "Serving protocol of an external layer. The supported values come from the shared imagery protocol list (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS)."
+                              "description": "Serving protocol of an external layer. The supported values come from the shared imagery protocol list (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS).",
+                              "enum": ["WMS", "WMTS", "XYZ", "OSM", "MAPBOX_STYLE", "BING_MAPS"]
                             },
                             "name": {
                               "type": "string"

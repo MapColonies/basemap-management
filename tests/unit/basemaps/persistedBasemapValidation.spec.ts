@@ -9,7 +9,7 @@ function validEntry(id: string): PersistedBasemap {
   return {
     id,
     name: `Basemap ${id}`,
-    thumbnail: { url: 'https://example.com/thumb.png', width: 128, height: 128 },
+    thumbnail: { url: 'https://example.com/thumb.png' },
     isCurrent: false,
     isForPreview: false,
     layers: [

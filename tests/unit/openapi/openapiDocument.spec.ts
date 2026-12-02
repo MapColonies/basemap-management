@@ -208,7 +208,7 @@ describe('generated OpenAPI document', () => {
     const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const body = (url: string): JsonObject => ({
       name: 'b',
-      thumbnail: { url, width: 128, height: 128 },
+      thumbnail: { url },
       isCurrent: false,
       isForPreview: false,
       layers: [],
@@ -236,7 +236,7 @@ describe('generated OpenAPI document', () => {
         (
           await request(app)
             .post('/basemaps')
-            .send({ ...body(''), thumbnail: { url: 1, width: 128, height: 128 } })
+            .send({ ...body(''), thumbnail: { url: 1 } })
         ).status
       ).toBe(HTTP_BAD_REQUEST);
     });

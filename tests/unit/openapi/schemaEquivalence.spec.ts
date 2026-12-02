@@ -49,6 +49,7 @@ describe('OpenAPI schema equivalence guard', () => {
       const { equivalences } = documentModule.registerSchemas(new OpenAPIRegistry());
 
       expect(equivalences.map(({ name }) => name)).toEqual([
+        'rasterUniqueness',
         'catalogResourceLayerSource',
         'externalLayerDetails',
         'externalLayerSource',
@@ -84,7 +85,7 @@ describe('OpenAPI schema equivalence guard', () => {
 
   describe('detects', () => {
     it('should detect a missing required field in a nested component', () => {
-      const thumbnail = new OpenAPIRegistry().register('basemapThumbnail', shared.BasemapThumbnailSchema.partial({ height: true }));
+      const thumbnail = new OpenAPIRegistry().register('basemapThumbnail', shared.BasemapThumbnailSchema.partial({ url: true }));
 
       expect(() => assertEquivalent(composeWriteInput({ thumbnail }))).toThrow(/"basemapWriteInput".*\/properties\/thumbnail\/required/);
     });
@@ -113,9 +114,9 @@ describe('OpenAPI schema equivalence guard', () => {
     });
 
     it('should detect a changed nested schema behind a $ref', () => {
-      const uniqueness = new OpenAPIRegistry().register('rasterUniqueness', shared.RasterUniquenessSchema.extend({ productId: z.string() }));
+      const uniqueness = new OpenAPIRegistry().register('rasterUniqueness', shared.RasterUniquenessSchema.extend({ productId: z.string().min(1) }));
 
-      expect(() => assertEquivalent(composeWriteInput({ uniqueness }))).toThrow(/\/properties\/uniqueness\/properties\/productId\/nullable/);
+      expect(() => assertEquivalent(composeWriteInput({ uniqueness }))).toThrow(/\/properties\/uniqueness\/properties\/productId\/minLength/);
     });
 
     it('should detect an added string constraint (a thumbnail url format)', () => {
@@ -144,11 +145,9 @@ describe('OpenAPI schema equivalence guard', () => {
     });
 
     it('should detect a field that became nullable', () => {
-      const thumbnail = shared.BasemapThumbnailSchema.extend({ width: shared.BasemapThumbnailSchema.shape.width.nullable() });
+      const thumbnail = shared.BasemapThumbnailSchema.extend({ url: shared.BasemapThumbnailSchema.shape.url.nullable() });
 
-      expect(() => assertEquivalent(composeWriteInput({ thumbnail }))).toThrow(
-        /\/properties\/thumbnail\/properties\/width\/nullable: true vs missing/
-      );
+      expect(() => assertEquivalent(composeWriteInput({ thumbnail }))).toThrow(/\/properties\/thumbnail\/properties\/url\/nullable: true vs missing/);
     });
 
     it('should detect drift inside a factory-built output union branch', () => {

@@ -11,7 +11,8 @@ import {
   type RasterUniqueness,
 } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
-import { ImageryProtocolType, type LayerRasterRecord } from './catalogTypes';
+import { ProductType } from '@map-colonies/types';
+import { ImageryProtocolType, type LayerRasterRecord } from './catalogTypes.ts';
 
 export { ResourceResolutionStatus as Status } from '@map-colonies/app-shared';
 export type {
@@ -27,6 +28,18 @@ export type {
 export const THUMBNAIL_DIMENSION_PIXELS = 128;
 
 export const PROTOCOLS: readonly string[] = Object.values(ImageryProtocolType);
+
+export const RASTER_PRODUCT_TYPES: readonly string[] = [
+  ProductType.ORTHOPHOTO,
+  ProductType.ORTHOPHOTO_HISTORY,
+  ProductType.ORTHOPHOTO_BEST,
+  ProductType.RASTER_MAP,
+  ProductType.RASTER_MAP_BEST,
+  ProductType.RASTER_AID,
+  ProductType.RASTER_AID_BEST,
+  ProductType.RASTER_VECTOR,
+  ProductType.RASTER_VECTOR_BEST,
+];
 
 export type BasemapLayerSourceOutput = SharedBasemapLayerSourceOutput<LayerRasterRecord, CapabilityWMTS>;
 export type BasemapLayerOutput = SharedBasemapLayerOutput<LayerRasterRecord, CapabilityWMTS>;

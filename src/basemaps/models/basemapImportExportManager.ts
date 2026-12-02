@@ -4,10 +4,10 @@ import { SERVICES } from '@common/constants';
 import { NotFoundError, UpstreamServiceError } from '@common/errors';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
+import { sniffImage } from '../thumbnails/imageFormat';
 import { BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
 import type { Basemap, BasemapLayerInput, BasemapLayerOutput, PortableBasemap } from './types';
-import { THUMBNAIL_DIMENSION_PIXELS } from './types';
 
 const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
   'image/png': 'png',
@@ -41,11 +41,16 @@ export class BasemapImportExportManager {
     const contentType = thumbnailResponse.headers.get('content-type') ?? '';
     const extension = EXTENSION_BY_MIME_TYPE[contentType] ?? 'bin';
 
+    const sniffed = sniffImage(thumbnailBuffer);
+    if (!sniffed) {
+      throw new UpstreamServiceError(`the thumbnail for basemap "${basemapId}" is not a valid PNG or WebP image`);
+    }
+
     const portable: PortableBasemap = {
       name: basemap.name,
       isCurrent: basemap.isCurrent,
       isForPreview: basemap.isForPreview,
-      thumbnail: { file: `thumbnail.${extension}`, width: basemap.thumbnail.width, height: basemap.thumbnail.height },
+      thumbnail: { file: `thumbnail.${extension}`, width: sniffed.width, height: sniffed.height },
       layers: basemap.layers,
     };
 
@@ -68,8 +73,6 @@ export class BasemapImportExportManager {
       isForPreview: portable.isForPreview,
       thumbnail: {
         url: `data:${thumbnail.mimeType};base64,${thumbnail.buffer.toString('base64')}`,
-        width: thumbnail.width as typeof THUMBNAIL_DIMENSION_PIXELS,
-        height: thumbnail.height as typeof THUMBNAIL_DIMENSION_PIXELS,
       },
       layers,
     };

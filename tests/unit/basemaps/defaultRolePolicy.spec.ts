@@ -8,7 +8,7 @@ const findPreviewOwner = (basemaps: readonly PersistedBasemap[]): PersistedBasem
 function makeBasemap(overrides: Partial<PersistedBasemap> & Pick<PersistedBasemap, 'id'>): PersistedBasemap {
   return {
     name: overrides.id,
-    thumbnail: { url: `https://example.com/${overrides.id}.png`, width: 128, height: 128 },
+    thumbnail: { url: `https://example.com/${overrides.id}.png` },
     isCurrent: false,
     isForPreview: false,
     layers: [],

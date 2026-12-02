@@ -23,7 +23,7 @@ async function noopResolver(): Promise<CatalogResourceResolver> {
 function writeInput(overrides: Partial<BasemapWriteInput> = {}): BasemapWriteInput {
   return {
     name: 'Satellite Europe',
-    thumbnail: { url: 'https://example.com/thumb.png', width: 128, height: 128 },
+    thumbnail: { url: 'https://example.com/thumb.png' },
     isCurrent: false,
     isForPreview: false,
     layers: [],
@@ -117,7 +117,7 @@ describe('BasemapsManager', () => {
       ({
         ...writeInput({ layers: [{ ...external, extraLayerKey: 1 } as BasemapLayerInput] }),
         extraBasemapKey: 'x',
-        thumbnail: { url: 'https://example.com/thumb.png', width: 128, height: 128, extraThumbnailKey: true },
+        thumbnail: { url: 'https://example.com/thumb.png', extraThumbnailKey: true },
       }) as BasemapWriteInput;
     const STORED_KEYS = ['id', 'isCurrent', 'isForPreview', 'layers', 'name', 'thumbnail'];
 
@@ -127,7 +127,7 @@ describe('BasemapsManager', () => {
       const [stored] = configServerClient.document.basemaps as PersistedBasemap[];
 
       expect(Object.keys(stored ?? {}).sort()).toEqual(STORED_KEYS);
-      expect(stored?.thumbnail).toEqual({ url: 'https://example.com/thumb.png', width: 128, height: 128 });
+      expect(stored?.thumbnail).toEqual({ url: 'https://example.com/thumb.png' });
       expect(stored?.layers).toEqual([{ ...external }]);
     });
 
@@ -139,7 +139,7 @@ describe('BasemapsManager', () => {
       const [stored] = configServerClient.document.basemaps as PersistedBasemap[];
 
       expect(Object.keys(stored ?? {}).sort()).toEqual(STORED_KEYS);
-      expect(stored?.thumbnail).toEqual({ url: 'https://example.com/thumb.png', width: 128, height: 128 });
+      expect(stored?.thumbnail).toEqual({ url: 'https://example.com/thumb.png' });
       expect(stored?.layers).toEqual([{ ...external }]);
     });
   });

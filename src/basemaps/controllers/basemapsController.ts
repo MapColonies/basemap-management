@@ -5,6 +5,7 @@ import type { TypedRequestHandlers } from '@openapi';
 import { SERVICES } from '@common/constants';
 import type { BasemapWriteInput } from '../models/types';
 import { BasemapsManager } from '../models/basemapsManager';
+import { toApiBasemap, toApiBasemaps } from './apiResponse';
 
 function toWriteInput(body: unknown): BasemapWriteInput {
   return body as BasemapWriteInput;
@@ -20,7 +21,7 @@ export class BasemapsController {
   public listBasemaps: TypedRequestHandlers['listBasemaps'] = async (req, res, next) => {
     try {
       const basemaps = await this.manager.list();
-      return res.status(httpStatus.OK).json(basemaps);
+      return res.status(httpStatus.OK).json(toApiBasemaps(basemaps));
     } catch (error) {
       this.logger.error({ msg: 'failed to list basemaps', err: error });
       return next(error);
@@ -30,7 +31,7 @@ export class BasemapsController {
   public getBasemap: TypedRequestHandlers['getBasemap'] = async (req, res, next) => {
     try {
       const basemap = await this.manager.getById(req.params.basemapId);
-      return res.status(httpStatus.OK).json(basemap);
+      return res.status(httpStatus.OK).json(toApiBasemap(basemap));
     } catch (error) {
       this.logger.error({ msg: 'failed to get basemap', basemapId: req.params.basemapId, err: error });
       return next(error);
@@ -40,7 +41,7 @@ export class BasemapsController {
   public createBasemap: TypedRequestHandlers['createBasemap'] = async (req, res, next) => {
     try {
       const created = await this.manager.create(toWriteInput(req.body));
-      return res.status(httpStatus.CREATED).json(created);
+      return res.status(httpStatus.CREATED).json(toApiBasemap(created));
     } catch (error) {
       this.logger.error({ msg: 'failed to create basemap', err: error });
       return next(error);
@@ -50,7 +51,7 @@ export class BasemapsController {
   public updateBasemap: TypedRequestHandlers['updateBasemap'] = async (req, res, next) => {
     try {
       const updated = await this.manager.update(req.params.basemapId, toWriteInput(req.body));
-      return res.status(httpStatus.OK).json(updated);
+      return res.status(httpStatus.OK).json(toApiBasemap(updated));
     } catch (error) {
       this.logger.error({ msg: 'failed to update basemap', basemapId: req.params.basemapId, err: error });
       return next(error);

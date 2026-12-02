@@ -237,6 +237,31 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
 // (which are compared), and it can only be emitted when the branches are named components.
 const DOCUMENTATION_KEYWORDS = new Set(['description', 'title', 'example', 'examples', 'externalDocs', 'discriminator']);
 
+/**
+ * `enum` is a real validation constraint almost everywhere (e.g. `domain`, `SourceType`), so it stays a
+ * compared keyword by default - unlike `DOCUMENTATION_KEYWORDS`, which drops a keyword everywhere. These
+ * two paths are the one deliberate exception: `protocol`/`productType` stay plain, unconstrained
+ * `z.string()` in app-shared itself (and in every other direct caller of those schemas, e.g. the
+ * standalone migration scripts) so their known-value list (`PROTOCOLS`/`RASTER_PRODUCT_TYPES` in
+ * `src/basemaps/models/types.ts`) can keep growing without changing app-shared. The `.openapi({ enum })`
+ * `registerProtocol`/`registerRasterUniqueness` add on top *is* enforced, though - this service's own
+ * `POST`/`PUT /basemaps` requests go through `express-openapi-validator` against the generated
+ * openapi3.yaml, so an out-of-list value is rejected there. That's an intentional, documented departure
+ * from app-shared's own (enum-less) validation rather than a drift bug, so it's allowed to differ from
+ * the reference here instead of being flagged - matched by suffix so it applies under every joint that
+ * embeds `details.protocol`/`uniqueness.productType`, however deep its own path happens to be.
+ */
+const DOCUMENTATION_ENUM_PATH_SUFFIXES = [
+  // `rasterUniqueness`'s own joint (the field is the subject itself) and every joint that embeds it
+  // under a field named `uniqueness` (`catalogResourceLayerSource` and everything built from it).
+  '/properties/productType/enum',
+  '/properties/uniqueness/properties/productType/enum',
+  // `externalLayerDetails`'s own joint (the field is the subject itself) and every joint that embeds it
+  // under a field named `details` (`externalLayerSource` and everything built from it).
+  '/properties/protocol/enum',
+  '/properties/details/properties/protocol/enum',
+];
+
 function isJsonObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -330,9 +355,13 @@ function findFirstDifference(composed: JsonValue | undefined, reference: JsonVal
     }
     return undefined;
   }
-  return JSON.stringify(composed) === JSON.stringify(reference)
-    ? undefined
-    : `${path}: ${describeValue(composed)} vs ${describeValue(reference)} in the reference`;
+  if (JSON.stringify(composed) === JSON.stringify(reference)) {
+    return undefined;
+  }
+  if (DOCUMENTATION_ENUM_PATH_SUFFIXES.some((suffix) => path.endsWith(suffix))) {
+    return undefined;
+  }
+  return `${path}: ${describeValue(composed)} vs ${describeValue(reference)} in the reference`;
 }
 
 /**

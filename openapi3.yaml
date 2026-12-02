@@ -113,6 +113,13 @@ components:
     protocol:
       type: string
       description: Serving protocol of an external layer. The supported values come from the shared imagery protocol list (WMS, WMTS, XYZ, OSM, MAPBOX_STYLE, BING_MAPS). Enforced by the service at request-validation time; the schema stays an open string here so the list can grow in `@map-colonies/types` without a spec change.
+      enum:
+        - WMS
+        - WMTS
+        - XYZ
+        - OSM
+        - MAPBOX_STYLE
+        - BING_MAPS
     domain:
       type: string
       enum:
@@ -123,42 +130,44 @@ components:
       properties:
         productId:
           type: string
-          nullable: true
           description: Raster catalog product id
         productType:
           type: string
-          nullable: true
           description: Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto)
-      description: 'Identifies a raster catalog product by productId + productType. This is also the persisted/portable identity - there is no environment-specific id. Both fields are optional: a missing, empty or unknown value is accepted. If both are missing/empty/unknown, the layer is returned with status UNRESOLVED.'
+          enum:
+            - Orthophoto
+            - OrthophotoHistory
+            - OrthophotoBest
+            - RasterMap
+            - RasterMapBest
+            - RasterAid
+            - RasterAidBest
+            - RasterVector
+            - RasterVectorBest
+      required:
+        - productId
+        - productType
+      description: Identifies a raster catalog product by productId + productType. This is also the persisted/portable identity - there is no environment-specific id. An empty or unrecognized productId (with a valid productType) still resolves the layer as UNRESOLVED rather than failing the request.
     basemapThumbnail:
       type: object
       properties:
         url:
           type: string
-        width:
-          type: number
-          enum:
-            - 128
-        height:
-          type: number
-          enum:
-            - 128
       required:
         - url
-        - width
-        - height
       description: A persisted thumbnail reference. The binary image itself lives in data-service (uploaded via catalog-web-app-bff); only its URL is part of the Basemap configuration.
     layerRasterRecord:
       type: object
       properties:
         productId:
           type: string
-          nullable: true
           description: Raster catalog product id
         productType:
           type: string
-          nullable: true
           description: Raster product type (wire values as in @map-colonies/types, e.g. Orthophoto)
+      required:
+        - productId
+        - productType
       description: The resolved catalog layer record (its product reference; all other record fields pass through).
     catalogResourceLayerSource:
       type: object
@@ -226,10 +235,12 @@ components:
         order:
           type: integer
           minimum: 0
+          description: Zero-based rendering order of this layer among the Basemap's layers; lower values render first (bottom).
         opacity:
           type: number
           minimum: 0
           maximum: 1
+          description: Layer opacity, from 0 (fully transparent) to 1 (fully opaque).
         shouldBeUsedInModelDraping:
           type: boolean
           description: Only meaningful for layer sources eligible for 3D model draping. Omitted entirely for ineligible sources - never sent as false/disabled.
@@ -357,10 +368,12 @@ components:
         order:
           type: integer
           minimum: 0
+          description: Zero-based rendering order of this layer among the Basemap's layers; lower values render first (bottom).
         opacity:
           type: number
           minimum: 0
           maximum: 1
+          description: Layer opacity, from 0 (fully transparent) to 1 (fully opaque).
         shouldBeUsedInModelDraping:
           type: boolean
           description: Only meaningful for layer sources eligible for 3D model draping.
