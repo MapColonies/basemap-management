@@ -7,8 +7,8 @@ import type { IConfigServerClient } from '@src/clients/configServer/configServer
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
 import type { IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
-import { ImageryProtocolType, type LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
-import { type Basemap, type BasemapLayerInput, type BasemapWriteInput, type PersistedBasemap } from '@src/basemaps/models/types';
+import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
+import { ImageryProtocolType, type Basemap, type BasemapLayerInput, type BasemapWriteInput, type PersistedBasemap } from '@src/basemaps/models/types';
 
 function fakeLogger(): Logger {
   return { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn(), fatal: vi.fn(), trace: vi.fn() } as unknown as Logger;
