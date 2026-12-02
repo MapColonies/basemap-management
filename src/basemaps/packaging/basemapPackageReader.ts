@@ -19,8 +19,8 @@ interface IParsedBasemapPackage {
   thumbnail: ImportPackageThumbnail;
 }
 
-function isOptionalString(value: unknown): boolean {
-  return value === undefined || value === null || typeof value === 'string';
+function isRequiredString(value: unknown): boolean {
+  return typeof value === 'string';
 }
 
 function isSafeEntryName(name: string): boolean {
@@ -58,8 +58,8 @@ function assertValidPortableLayer(layer: unknown, index: number): asserts layer 
         throw new ValidationError(`layers[${index}].source is missing uniqueness`);
       }
       const { productId, productType } = catalogSource.uniqueness as { productId?: unknown; productType?: unknown };
-      if (!isOptionalString(productId) || !isOptionalString(productType)) {
-        throw new ValidationError(`layers[${index}].source.uniqueness.productId/productType must be strings when present`);
+      if (!isRequiredString(productId) || !isRequiredString(productType)) {
+        throw new ValidationError(`layers[${index}].source.uniqueness.productId/productType are required strings`);
       }
       break;
     }

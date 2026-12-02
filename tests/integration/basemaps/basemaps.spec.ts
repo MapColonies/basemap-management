@@ -10,7 +10,7 @@ import type { Application } from 'express';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
-import type { paths, operations } from '@openapi';
+import type { paths, operations, components } from '@openapi';
 import { Status, type PersistedBasemap } from '@src/basemaps/models/types';
 import { getApp } from '@src/app';
 import { SERVICES } from '@common/constants';
@@ -18,6 +18,7 @@ import { initConfig } from '@src/common/config';
 import { CONFIG_SERVER_CLIENT } from '@src/clients/configServer/configServerClient';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
 import { RASTER_CATALOG_CLIENT, type IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
+import { UpstreamServiceError } from '@common/errors';
 import { MAP_SERVER_CAPABILITIES_CLIENT, type IMapServerCapabilitiesClient } from '@src/clients/mapServer/mapServerCapabilitiesClient';
 import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
 
@@ -330,7 +331,7 @@ describe('basemaps', () => {
       expect(body.layers[0]?.source).toEqual({ type: SourceType.EXTERNAL, status: Status.RESOLVED, details });
     });
 
-    it('accepts a catalog layer with an unrecognized (but present) uniqueness and returns it as UNRESOLVED on GET', async () => {
+    it('rejects a catalog layer with an incomplete uniqueness with 400 (productId/productType are required)', async () => {
       const thumbnail = readyThumbnail();
       const uniqueness = { productId: 'unknown-product', productType: ProductType.ORTHOPHOTO };
       const createResponse = await request(app)
@@ -343,19 +344,7 @@ describe('basemaps', () => {
           layers: [{ id: 'l1', order: 0, opacity: 1, source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness } }],
         });
 
-      expect(createResponse.status).toBe(httpStatusCodes.CREATED);
-
-      const response = await requestSender.getBasemap({ pathParams: { basemapId: (createResponse.body as { id: string }).id } });
-
-      expect(response).toSatisfyApiSpec();
-      expect((response.body as { layers: { source: unknown }[] }).layers[0]?.source).toEqual({
-        type: SourceType.CATALOG_RESOURCE,
-        domain: Domain.RASTER,
-        uniqueness,
-        status: Status.UNRESOLVED,
-        layer: null,
-        capabilities: null,
-      });
+      expect(createResponse.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
     it('rejects a catalog layer with a null productId with 400 (productId/productType are required)', async () => {
@@ -531,6 +520,107 @@ describe('basemaps', () => {
         .attach('package', Buffer.from('not a zip'), { filename: 'basemap.zip', contentType: 'application/zip' });
 
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
+    });
+  });
+
+  describe('write-path catalog resource resolution', () => {
+    function catalogLayer(
+      id: string,
+      uniqueness: components['schemas']['rasterUniqueness']
+    ): {
+      id: string;
+      order: number;
+      opacity: number;
+      source: { type: typeof SourceType.CATALOG_RESOURCE; domain: typeof Domain.RASTER; uniqueness: typeof uniqueness };
+    } {
+      return { id, order: 0, opacity: 1, source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness } };
+    }
+    const EXISTING: components['schemas']['rasterUniqueness'] = { productId: KNOWN_PRODUCT_ID, productType: ProductType.ORTHOPHOTO };
+    const NONEXISTENT: components['schemas']['rasterUniqueness'] = { productId: 'nonexistent', productType: ProductType.ORTHOPHOTO };
+
+    it('creates a basemap whose catalog resource layer exists', async () => {
+      const thumbnail = readyThumbnail();
+
+      const response = await requestSender.createBasemap({
+        requestBody: { name: 'Valid', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', EXISTING)] },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.CREATED);
+    });
+
+    it('rejects creating a basemap whose catalog resource layer does not exist, and persists nothing', async () => {
+      const thumbnail = readyThumbnail();
+
+      const response = await requestSender.createBasemap({
+        requestBody: { name: 'Invalid', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', NONEXISTENT)] },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
+      expect((response.body as { message: string }).message).toContain('l1');
+      expect(configServerClient.document.basemaps).toEqual([]);
+    });
+
+    it('rejects the whole write when only one of several catalog resource layers does not exist', async () => {
+      const thumbnail = readyThumbnail();
+
+      const response = await requestSender.createBasemap({
+        requestBody: {
+          name: 'Mixed',
+          thumbnail,
+          isCurrent: false,
+          isForPreview: false,
+          layers: [catalogLayer('l1', EXISTING), catalogLayer('l2', NONEXISTENT)],
+        },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
+      expect(configServerClient.document.basemaps).toEqual([]);
+    });
+
+    it('rejects updating a basemap with a nonexistent catalog resource, leaving the stored document untouched', async () => {
+      const thumbnail = readyThumbnail();
+      const createResponse = await requestSender.createBasemap({
+        requestBody: { name: 'Original', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', EXISTING)] },
+      });
+      const basemapId = (createResponse.body as { id: string }).id;
+      const before = structuredClone(configServerClient.document);
+
+      const response = await requestSender.updateBasemap({
+        pathParams: { basemapId },
+        requestBody: { name: 'Updated', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', NONEXISTENT)] },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
+      expect(configServerClient.document).toEqual(before);
+    });
+
+    it('does not introduce resolved layer records or capabilities into the persisted JSON on a successful create', async () => {
+      const thumbnail = readyThumbnail();
+
+      await requestSender.createBasemap({
+        requestBody: { name: 'Clean', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', EXISTING)] },
+      });
+
+      const [stored] = configServerClient.document.basemaps as PersistedBasemap[];
+
+      expect(stored?.layers).toEqual([
+        { id: 'l1', order: 0, opacity: 1, source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness: EXISTING } },
+      ]);
+    });
+
+    it('returns 502, distinct from a 400, when the Raster Catalog cannot be reached', async () => {
+      const thumbnail = readyThumbnail();
+      const originalResolveLayer = rasterCatalogClient.resolveLayer;
+      rasterCatalogClient.resolveLayer = async () => Promise.reject(new UpstreamServiceError('Raster PyCSW request failed: ECONNREFUSED'));
+
+      const response = await requestSender.createBasemap({
+        requestBody: { name: 'Unreachable', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', EXISTING)] },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_GATEWAY);
+      expect(configServerClient.document.basemaps).toEqual([]);
+
+      rasterCatalogClient.resolveLayer = originalResolveLayer;
     });
   });
 });

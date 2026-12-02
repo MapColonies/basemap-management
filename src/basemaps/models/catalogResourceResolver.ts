@@ -34,7 +34,8 @@ export class CatalogResourceResolver {
     @inject(SERVICES.LOGGER) private readonly logger: Logger
   ) {}
 
-  public createScope(): SourceResolver {
+  public createScope(options: { strict?: boolean } = {}): SourceResolver {
+    const strict = options.strict === true;
     let capabilitiesPromise: Promise<CapabilityWMTS[]> | undefined;
     const getCapabilities = async (): Promise<CapabilityWMTS[]> => {
       capabilitiesPromise ??= this.mapServerClient.getCapabilities().catch((error: unknown) => {
@@ -47,7 +48,7 @@ export class CatalogResourceResolver {
     return async (source) => {
       switch (source.type) {
         case SourceType.CATALOG_RESOURCE:
-          return this.resolveCatalogResource(source, getCapabilities);
+          return this.resolveCatalogResource(source, getCapabilities, strict);
         case SourceType.EXTERNAL:
           return { type: SourceType.EXTERNAL, status: Status.RESOLVED, details: source.details };
         default:
@@ -58,15 +59,19 @@ export class CatalogResourceResolver {
 
   private async resolveCatalogResource(
     source: CatalogResourceLayerSource,
-    getCapabilities: () => Promise<CapabilityWMTS[]>
+    getCapabilities: () => Promise<CapabilityWMTS[]>,
+    strict: boolean
   ): Promise<BasemapLayerSourceOutput> {
     const reference = { type: SourceType.CATALOG_RESOURCE, domain: source.domain, uniqueness: source.uniqueness } as const;
     const unresolved: BasemapLayerSourceOutput = { ...reference, status: Status.UNRESOLVED, layer: null, capabilities: null };
 
-    const layer = await this.rasterCatalogClient.resolveLayer(source.domain, source.uniqueness).catch((error: unknown) => {
-      this.logger.warn({ msg: 'Raster Catalog unavailable - catalog layer returned as unresolved', err: error, ...source.uniqueness });
-      return null;
-    });
+    const resolveLayer = this.rasterCatalogClient.resolveLayer(source.domain, source.uniqueness);
+    const layer = strict
+      ? await resolveLayer
+      : await resolveLayer.catch((error: unknown) => {
+          this.logger.warn({ msg: 'Raster Catalog unavailable - catalog layer returned as unresolved', err: error, ...source.uniqueness });
+          return null;
+        });
     if (layer === null) {
       return unresolved;
     }

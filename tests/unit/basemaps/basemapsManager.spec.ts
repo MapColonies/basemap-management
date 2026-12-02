@@ -6,16 +6,25 @@ import { BasemapsManager } from '@src/basemaps/models/basemapsManager';
 import type { IConfigServerClient } from '@src/clients/configServer/configServerClient';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
+import type { IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
+import { ImageryProtocolType, type LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
 import { type Basemap, type BasemapLayerInput, type BasemapWriteInput, type PersistedBasemap } from '@src/basemaps/models/types';
 
 function fakeLogger(): Logger {
   return { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn(), fatal: vi.fn(), trace: vi.fn() } as unknown as Logger;
 }
 
-async function noopResolver(): Promise<CatalogResourceResolver> {
+const RESOLVABLE_RECORD: LayerRasterRecord = {
+  id: 'resolved-record',
+  productId: 'any',
+  productType: 'any',
+  links: [{ protocol: ImageryProtocolType.WMTS, name: 'resolved-link' }],
+};
+
+async function workingResolver(resolveLayer?: IRasterCatalogClient['resolveLayer']): Promise<CatalogResourceResolver> {
   return new CatalogResourceResolver(
-    { resolveLayer: async () => Promise.resolve(null) },
-    { getCapabilities: async () => Promise.resolve([]) },
+    { resolveLayer: resolveLayer ?? (async () => Promise.resolve(RESOLVABLE_RECORD)) },
+    { getCapabilities: async () => Promise.resolve([{ id: 'resolved-link', format: [], style: [], tileMatrixSet: [], url: [] }]) },
     await jsLogger({ enabled: false })
   );
 }
@@ -39,7 +48,7 @@ describe('BasemapsManager', () => {
   beforeEach(async () => {
     configServerClient = new InMemoryConfigServerClient();
     saveSpy = vi.spyOn(configServerClient, 'save');
-    manager = new BasemapsManager(configServerClient, await noopResolver(), await jsLogger({ enabled: false }));
+    manager = new BasemapsManager(configServerClient, await workingResolver(), await jsLogger({ enabled: false }));
   });
 
   describe('#create', () => {
@@ -159,6 +168,103 @@ describe('BasemapsManager', () => {
     });
   });
 
+  describe('write-path catalog resource resolution', () => {
+    const CATALOG_LAYER: BasemapLayerInput = {
+      id: 'layer-1',
+      order: 0,
+      opacity: 1,
+      source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness: { productId: '12345', productType: ProductType.ORTHOPHOTO } },
+    };
+    const OTHER_CATALOG_LAYER: BasemapLayerInput = {
+      id: 'layer-2',
+      order: 1,
+      opacity: 1,
+      source: {
+        type: SourceType.CATALOG_RESOURCE,
+        domain: Domain.RASTER,
+        uniqueness: { productId: 'nonexistent', productType: ProductType.ORTHOPHOTO },
+      },
+    };
+    const EXTERNAL_LAYER: BasemapLayerInput = {
+      id: 'layer-ext',
+      order: 2,
+      opacity: 1,
+      source: { type: SourceType.EXTERNAL, details: { protocol: 'XYZ', name: 'n', url: 'https://example.com/{z}/{x}/{y}' } },
+    };
+
+    it('creates a basemap whose catalog resource layers all resolve', async () => {
+      const created = await manager.create(writeInput({ layers: [CATALOG_LAYER] }));
+
+      expect(created.layers).toHaveLength(1);
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects creating a basemap with a nonexistent catalog resource, without saving', async () => {
+      // eslint-disable-next-line @typescript-eslint/require-await
+      const resolver = await workingResolver(async (_domain, uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
+      const rejectingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
+
+      await expect(rejectingManager.create(writeInput({ layers: [OTHER_CATALOG_LAYER] }))).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('layer "layer-2"') as unknown,
+      });
+      expect(saveSpy).not.toHaveBeenCalled();
+      expect(configServerClient.document.basemaps).toHaveLength(0);
+    });
+
+    it('rejects the entire write when one of several layers cannot be resolved, even if the others can', async () => {
+      // eslint-disable-next-line @typescript-eslint/require-await
+      const resolver = await workingResolver(async (_domain, uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
+      const rejectingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
+
+      await expect(rejectingManager.create(writeInput({ layers: [CATALOG_LAYER, OTHER_CATALOG_LAYER, EXTERNAL_LAYER] }))).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      expect(saveSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects updating a basemap with a nonexistent catalog resource, leaving the stored document untouched', async () => {
+      const created = await manager.create(writeInput({ layers: [CATALOG_LAYER] }));
+      const before = structuredClone(configServerClient.document);
+      // eslint-disable-next-line @typescript-eslint/require-await
+      const resolver = await workingResolver(async () => null);
+      const rejectingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
+
+      await expect(rejectingManager.update(created.id, writeInput({ layers: [OTHER_CATALOG_LAYER] }))).rejects.toMatchObject({ statusCode: 400 });
+      expect(configServerClient.document).toEqual(before);
+    });
+
+    it('distinguishes a Raster Catalog communication failure (502) from a nonexistent resource (400)', async () => {
+      // eslint-disable-next-line @typescript-eslint/require-await
+      const resolver = await workingResolver(async () => {
+        throw new Error('Raster PyCSW request failed: ECONNREFUSED');
+      });
+      const failingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
+
+      await expect(failingManager.create(writeInput({ layers: [CATALOG_LAYER] }))).rejects.toThrow('Raster PyCSW request failed: ECONNREFUSED');
+      expect(saveSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not introduce resolved layer records or capabilities into the persisted JSON on a successful write', async () => {
+      await manager.create(writeInput({ layers: [CATALOG_LAYER] }));
+
+      const [stored] = configServerClient.document.basemaps as PersistedBasemap[];
+
+      expect(stored?.layers).toEqual([{ id: 'layer-1', order: 0, opacity: 1, source: CATALOG_LAYER.source }]);
+    });
+
+    it('still returns the resolved layer in the response, without a second round of resolution calls', async () => {
+      const resolveLayer = vi.fn(async () => Promise.resolve(RESOLVABLE_RECORD));
+      const resolver = await workingResolver(resolveLayer);
+      const resolvingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
+
+      const created = await resolvingManager.create(writeInput({ layers: [CATALOG_LAYER] }));
+
+      expect(created.layers[0]?.source).toMatchObject({ status: 'RESOLVED', layer: RESOLVABLE_RECORD });
+      expect(resolveLayer).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('#remove', () => {
     it('deletes an existing basemap', async () => {
       const created = await manager.create(writeInput());
@@ -186,6 +292,34 @@ describe('BasemapsManager', () => {
 
       expect(basemaps.map((basemap) => basemap.name).sort()).toEqual(['A', 'B']);
     });
+
+    it('still returns a previously-valid catalog resource as UNRESOLVED on read when it can no longer be found, without failing', async () => {
+      const created = await manager.create(
+        writeInput({
+          layers: [
+            {
+              id: 'layer-1',
+              order: 0,
+              opacity: 1,
+              source: {
+                type: SourceType.CATALOG_RESOURCE,
+                domain: Domain.RASTER,
+                uniqueness: { productId: '1', productType: ProductType.ORTHOPHOTO },
+              },
+            },
+          ],
+        })
+      );
+      // eslint-disable-next-line @typescript-eslint/require-await
+      const resolver = await workingResolver(async () => null);
+      const readOnlyManager = new BasemapsManager(configServerClient, resolver, fakeLogger());
+
+      const basemap = await readOnlyManager.getById(created.id);
+      const [listed] = await readOnlyManager.list();
+
+      expect(basemap.layers[0]?.source).toMatchObject({ status: 'UNRESOLVED', layer: null, capabilities: null });
+      expect(listed?.layers[0]?.source).toMatchObject({ status: 'UNRESOLVED', layer: null, capabilities: null });
+    });
   });
 
   describe('malformed persisted data', () => {
@@ -195,7 +329,7 @@ describe('BasemapsManager', () => {
       const created = await manager.create(writeInput({ name: 'A' }));
       configServerClient.document.basemaps = [...configServerClient.document.basemaps, CORRUPT_ENTRY];
       const logger = fakeLogger();
-      const loggingManager = new BasemapsManager(configServerClient, await noopResolver(), logger);
+      const loggingManager = new BasemapsManager(configServerClient, await workingResolver(), logger);
 
       const basemaps = await loggingManager.list();
 
@@ -344,7 +478,7 @@ describe('BasemapsManager', () => {
       it('should keep #list working and log the collection conflicts', async () => {
         configServerClient.document.basemaps = [storedBasemap('a', { isCurrent: true }), storedBasemap('b', { isCurrent: true })];
         const logger = fakeLogger();
-        const loggingManager = new BasemapsManager(configServerClient, await noopResolver(), logger);
+        const loggingManager = new BasemapsManager(configServerClient, await workingResolver(), logger);
 
         await expect(loggingManager.list()).resolves.toHaveLength(2);
 
@@ -384,7 +518,7 @@ describe('BasemapsManager', () => {
         getLatest: async () => Promise.reject(new Error('config-server unreachable')),
         save: configServerClient.save.bind(configServerClient),
       };
-      const failingManager = new BasemapsManager(failingClient, await noopResolver(), await jsLogger({ enabled: false }));
+      const failingManager = new BasemapsManager(failingClient, await workingResolver(), await jsLogger({ enabled: false }));
 
       await expect(failingManager.list()).rejects.toThrow(/unreachable/);
     });

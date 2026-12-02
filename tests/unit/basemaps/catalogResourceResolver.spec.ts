@@ -76,6 +76,37 @@ describe('CatalogResourceResolver', () => {
     await expect(resolver.createScope()(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
   });
 
+  describe('strict: true (used by write-path validation)', () => {
+    it('still resolves a valid catalog resource the same way as the default scope', async () => {
+      await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).resolves.toEqual({
+        type: SourceType.CATALOG_RESOURCE,
+        domain: Domain.RASTER,
+        uniqueness: CATALOG_SOURCE.uniqueness,
+        status: Status.RESOLVED,
+        layer: RECORD,
+        capabilities: CAPABILITY,
+      });
+    });
+
+    it('still returns UNRESOLVED (rather than rejecting) when the record is simply not found', async () => {
+      rasterCatalogClient.resolveLayer.mockResolvedValue(null);
+
+      await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
+    });
+
+    it('rejects (does not fold into UNRESOLVED) when the Raster Catalog client itself fails', async () => {
+      rasterCatalogClient.resolveLayer.mockRejectedValue(new Error('Raster PyCSW request failed'));
+
+      await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).rejects.toThrow('Raster PyCSW request failed');
+    });
+
+    it('still returns UNRESOLVED when MapProxy (not the Raster Catalog) is unreachable', async () => {
+      mapServerClient.getCapabilities.mockRejectedValue(new Error('ECONNREFUSED'));
+
+      await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
+    });
+  });
+
   it('returns UNRESOLVED when the record has no WMTS link', async () => {
     rasterCatalogClient.resolveLayer.mockResolvedValue({ ...RECORD, links: [{ protocol: 'WMS', name: 'x', url: 'u' }] });
 

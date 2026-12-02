@@ -89,6 +89,28 @@ describe('splitPersistedBasemaps', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: '<unresolvable, array index 0>' }));
   });
 
+  it('drops a legacy persisted entry with a null/missing uniqueness (productId/productType are now required) instead of crashing', () => {
+    const legacy = validEntry('legacy');
+    legacy.layers = [
+      {
+        ...legacy.layers[0]!,
+        source: {
+          type: SourceType.CATALOG_RESOURCE,
+          domain: Domain.RASTER,
+          uniqueness: { productId: null, productType: null },
+        } as unknown as PersistedBasemap['layers'][number]['source'],
+      },
+    ];
+    const logger = fakeLogger();
+
+    const { valid, invalidRaw, invalidIds } = splitPersistedBasemaps([validEntry('good'), legacy], logger);
+
+    expect(valid.map((basemap) => basemap.id)).toEqual(['good']);
+    expect(invalidRaw).toEqual([legacy]);
+    expect(invalidIds.has('legacy')).toBe(true);
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'skipping invalid persisted basemap entry', basemapId: 'legacy' }));
+  });
+
   it('preserves multiple invalid entries independently, each logged once', () => {
     const badOne = { id: 'bad-one' };
     const badTwo = { id: 'bad-two' };

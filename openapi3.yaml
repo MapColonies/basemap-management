@@ -25,6 +25,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/error'
+    badGateway:
+      description: Bad Gateway - a dependency (e.g. the Raster Catalog) could not be reached
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/error'
   schemas:
     capability:
       type: object
@@ -451,7 +457,7 @@ paths:
       operationId: createBasemap
       tags:
         - basemaps
-      summary: Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service.
+      summary: Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.
       requestBody:
         required: true
         content:
@@ -467,6 +473,8 @@ paths:
                 $ref: '#/components/schemas/basemap'
         '400':
           $ref: '#/components/responses/badRequest'
+        '502':
+          $ref: '#/components/responses/badGateway'
   /basemaps/import/validate:
     post:
       operationId: validateBasemapImport
@@ -516,7 +524,7 @@ paths:
       operationId: updateBasemap
       tags:
         - basemaps
-      summary: Fully replace a Basemap
+      summary: Fully replace a Basemap. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.
       parameters:
         - $ref: '#/components/parameters/basemapId'
       requestBody:
@@ -536,6 +544,8 @@ paths:
           $ref: '#/components/responses/badRequest'
         '404':
           $ref: '#/components/responses/notFound'
+        '502':
+          $ref: '#/components/responses/badGateway'
     delete:
       operationId: deleteBasemap
       tags:

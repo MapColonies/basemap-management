@@ -81,8 +81,8 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
     const response: unknown = await cswClient
       .GetRecords(RASTER_OUTPUT_SCHEMA, START_INDEX, MAX_RECORDS, {
         filter: [
-          { field: 'mc:productId', eq: uniqueness.productId ?? undefined },
-          { field: 'mc:productType', eq: uniqueness.productType ?? undefined },
+          { field: 'mc:productId', eq: uniqueness.productId },
+          { field: 'mc:productType', eq: uniqueness.productType },
         ],
       })
       .catch((error: unknown) => {

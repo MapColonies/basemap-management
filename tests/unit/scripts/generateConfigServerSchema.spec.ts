@@ -148,7 +148,13 @@ const UNKNOWN_KEY_CONFIGS: [string, unknown][] = [
     'external details (provider-specific keys belong in extras)',
     withLayer({ ...externalLayer, source: { type: 'EXTERNAL', details: { protocol: 'WMTS', name: 'n', url: 'u', matrixSet: 'EPSG:3857' } } }),
   ],
-  ['a source mixing both branches', withLayer({ ...externalLayer, source: { ...externalLayer.source, domain: 'RASTER', uniqueness: {} } })],
+  [
+    'a source mixing both branches',
+    withLayer({
+      ...externalLayer,
+      source: { ...externalLayer.source, domain: 'RASTER', uniqueness: { productId: 'p', productType: 'Orthophoto' } },
+    }),
+  ],
 ];
 
 const roleBasemap = (id: string, isCurrent: boolean, isForPreview: boolean): Record<string, unknown> => basemapWith({ id, isCurrent, isForPreview });

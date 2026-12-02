@@ -139,8 +139,13 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
   const errorRef = { $ref: `#/components/schemas/${ERROR_COMPONENT}` };
   registry.registerComponent('responses', 'badRequest', { description: 'Bad Request', content: { 'application/json': { schema: errorRef } } });
   registry.registerComponent('responses', 'notFound', { description: 'Not Found', content: { 'application/json': { schema: errorRef } } });
+  registry.registerComponent('responses', 'badGateway', {
+    description: 'Bad Gateway - a dependency (e.g. the Raster Catalog) could not be reached',
+    content: { 'application/json': { schema: errorRef } },
+  });
   const badRequest = { $ref: '#/components/responses/badRequest' };
   const notFound = { $ref: '#/components/responses/notFound' };
+  const badGateway = { $ref: '#/components/responses/badGateway' };
 
   const basemapId = registry.registerParameter('basemapId', z.string().openapi({ param: { name: 'basemapId', in: 'path' } }));
   const params = z.object({ basemapId });
@@ -161,9 +166,9 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
       operationId: 'createBasemap',
       tags,
       summary:
-        'Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service.',
+        'Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.',
       request: { body: { required: true, ...json(schemas.writeInput) } },
-      responses: { 201: { description: 'Created', ...json(schemas.basemap) }, 400: badRequest },
+      responses: { 201: { description: 'Created', ...json(schemas.basemap) }, 400: badRequest, 502: badGateway },
     },
     {
       method: 'post',
@@ -200,9 +205,10 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
       path: '/basemaps/{basemapId}',
       operationId: 'updateBasemap',
       tags,
-      summary: 'Fully replace a Basemap',
+      summary:
+        'Fully replace a Basemap. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.',
       request: { params, body: { required: true, ...json(schemas.writeInput) } },
-      responses: { 200: { description: 'OK', ...json(schemas.basemap) }, 400: badRequest, 404: notFound },
+      responses: { 200: { description: 'OK', ...json(schemas.basemap) }, 400: badRequest, 404: notFound, 502: badGateway },
     },
     {
       method: 'delete',

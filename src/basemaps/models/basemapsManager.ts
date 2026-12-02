@@ -3,14 +3,14 @@ import { inject, injectable } from 'tsyringe';
 import type { Logger } from '@map-colonies/js-logger';
 import { SourceType } from '@map-colonies/app-shared';
 import { SERVICES } from '@common/constants';
-import { CorruptPersistedDataError, NotFoundError } from '@common/errors';
+import { CorruptPersistedDataError, NotFoundError, ValidationError } from '@common/errors';
 import { CONFIG_SERVER_CLIENT, type IConfigServerClient, type IConfigServerDocument } from '@src/clients/configServer/configServerClient';
 import { applyDefaultRoles } from './defaultRolePolicy';
 import { findCollectionConflicts, findLayerConflicts } from './basemapInvariants';
 import { validateBasemapWriteInput } from './basemapValidation';
 import { splitPersistedBasemaps } from './persistedBasemapValidation';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
-import { type Basemap, type BasemapLayerInput, type BasemapLayerOutput, type BasemapWriteInput, type PersistedBasemap } from './types';
+import { Status, type Basemap, type BasemapLayerInput, type BasemapLayerOutput, type BasemapWriteInput, type PersistedBasemap } from './types';
 
 @injectable()
 class BasemapsManager {
@@ -41,6 +41,7 @@ class BasemapsManager {
 
   public async create(rawInput: BasemapWriteInput): Promise<Basemap> {
     const input = validateBasemapWriteInput(rawInput);
+    const resolvedLayers = await this.resolveForWrite(input.layers);
 
     const created = await this.mutate((basemaps) => {
       const id = randomUUID();
@@ -56,11 +57,12 @@ class BasemapsManager {
       this.logger.info({ msg: 'basemap created', basemapId: id });
       return { next, result: getOrThrow(next, id) };
     });
-    return this.toOutput(created);
+    return assembleBasemap(created, resolvedLayers);
   }
 
   public async update(id: string, rawInput: BasemapWriteInput): Promise<Basemap> {
     const input = validateBasemapWriteInput(rawInput);
+    const resolvedLayers = await this.resolveForWrite(input.layers);
 
     const updated = await this.mutate((basemaps, rawEntries) => {
       assertUnambiguousId(rawEntries, id);
@@ -72,7 +74,7 @@ class BasemapsManager {
       this.logger.info({ msg: 'basemap updated', basemapId: id });
       return { next, result: getOrThrow(next, id) };
     });
-    return this.toOutput(updated);
+    return assembleBasemap(updated, resolvedLayers);
   }
 
   public async remove(id: string): Promise<void> {
@@ -104,19 +106,27 @@ class BasemapsManager {
 
   private async toOutput(basemap: PersistedBasemap, resolve: SourceResolver = this.resolver.createScope()): Promise<Basemap> {
     const layers = await Promise.all(basemap.layers.map(async (layer) => this.toOutputLayer(layer, resolve)));
-    return {
-      id: basemap.id,
-      name: basemap.name,
-      thumbnail: basemap.thumbnail,
-      isCurrent: basemap.isCurrent,
-      isForPreview: basemap.isForPreview,
-      layers,
-    };
+    return assembleBasemap(basemap, layers);
   }
 
   private async toOutputLayer(layer: BasemapLayerInput, resolve: SourceResolver): Promise<BasemapLayerOutput> {
     const source = await resolve(layer.source);
     return { id: layer.id, order: layer.order, opacity: layer.opacity, shouldBeUsedInModelDraping: layer.shouldBeUsedInModelDraping, source };
+  }
+
+  private async resolveForWrite(layers: BasemapLayerInput[]): Promise<BasemapLayerOutput[]> {
+    const resolve = this.resolver.createScope({ strict: true });
+    const resolvedLayers = await Promise.all(layers.map(async (layer) => this.toOutputLayer(layer, resolve)));
+
+    const unresolved = resolvedLayers.filter((layer) => layer.source.status === Status.UNRESOLVED);
+    if (unresolved.length > 0) {
+      const descriptions = unresolved.map((layer) => {
+        const { uniqueness } = layer.source as { uniqueness: { productId?: string; productType?: string } };
+        return `layer "${layer.id}" (productId "${String(uniqueness.productId)}", productType "${String(uniqueness.productType)}")`;
+      });
+      throw new ValidationError(`the following catalog resource layers do not exist in the raster catalog: ${descriptions.join('; ')}`);
+    }
+    return resolvedLayers;
   }
 
   private warnOnCollectionConflicts(rawEntries: readonly unknown[]): void {
@@ -144,6 +154,17 @@ class BasemapsManager {
     );
     return resultPromise;
   }
+}
+
+function assembleBasemap(basemap: PersistedBasemap, layers: BasemapLayerOutput[]): Basemap {
+  return {
+    id: basemap.id,
+    name: basemap.name,
+    thumbnail: basemap.thumbnail,
+    isCurrent: basemap.isCurrent,
+    isForPreview: basemap.isForPreview,
+    layers,
+  };
 }
 
 function toPersistedLayer({ id, order, opacity, shouldBeUsedInModelDraping, source }: BasemapLayerInput): BasemapLayerInput {
