@@ -5,12 +5,6 @@ export interface IDefaultRoleUpdate {
   isForPreview?: boolean;
 }
 
-export const findCurrentOwner = (basemaps: readonly PersistedBasemap[]): PersistedBasemap | undefined =>
-  basemaps.find((basemap) => basemap.isCurrent);
-
-export const findPreviewOwner = (basemaps: readonly PersistedBasemap[]): PersistedBasemap | undefined =>
-  basemaps.find((basemap) => basemap.isForPreview);
-
 export function applyDefaultRoles(basemaps: readonly PersistedBasemap[], targetId: string, update: IDefaultRoleUpdate): PersistedBasemap[] {
   return basemaps.map((basemap) => {
     if (basemap.id === targetId) {

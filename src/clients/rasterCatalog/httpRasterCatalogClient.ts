@@ -8,7 +8,7 @@ import { SERVICES } from '@common/constants';
 import { UpstreamServiceError } from '@common/errors';
 import type { IBasemapManagementEnv } from '@common/env';
 import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
-import type { ResolvableRasterUniqueness } from '@src/basemaps/models/types';
+import type { RasterUniqueness } from '@src/basemaps/models/types';
 import { createRedactor, getTokenInjection, withTokenQueryParam } from '../accessToken';
 import type { IRasterCatalogClient } from './rasterCatalogClient';
 
@@ -67,7 +67,7 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
     this.requestExecutor = requestExecutor;
   }
 
-  public async resolveLayer(domain: Domain.RASTER, uniqueness: ResolvableRasterUniqueness): Promise<LayerRasterRecord | null> {
+  public async resolveLayer(domain: Domain.RASTER, uniqueness: RasterUniqueness): Promise<LayerRasterRecord | null> {
     const logContext = { domain, productId: uniqueness.productId, productType: uniqueness.productType };
 
     let cswClient: CswClient;
@@ -81,8 +81,8 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
     const response: unknown = await cswClient
       .GetRecords(RASTER_OUTPUT_SCHEMA, START_INDEX, MAX_RECORDS, {
         filter: [
-          { field: 'mc:productId', eq: uniqueness.productId },
-          { field: 'mc:productType', eq: uniqueness.productType },
+          { field: 'mc:productId', eq: uniqueness.productId ?? undefined },
+          { field: 'mc:productType', eq: uniqueness.productType ?? undefined },
         ],
       })
       .catch((error: unknown) => {

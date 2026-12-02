@@ -31,7 +31,7 @@ export type paths = {
     };
     get?: never;
     put?: never;
-    /** Parse and validate a Basemap export package (ZIP) without persisting anything. Returns a review describing the Basemap, its default-role consequences, and the resolution of every catalog layer against this environment's catalog and MapProxy. Resolution failures are reported, never silently dropped. */
+    /** Parse and validate a Basemap export package (ZIP) without persisting anything. Returns the reviewed Basemap - its thumbnail as a data URL, not yet hosted, and its `id` set to the placeholder 'DUMMY' (never a real identity) - with every catalog layer resolved against this environment's catalog and MapProxy. Resolution failures are reported, never silently dropped. */
     post: operations['validateBasemapImport'];
     delete?: never;
     options?: never;
@@ -244,34 +244,6 @@ export type components = {
       layers: components['schemas']['basemapLayerOutput'][];
       id: string;
     };
-    importReviewRoleConflict: {
-      basemapId: string;
-      basemapName: string;
-    };
-    /** @description A draft/review model of an imported package, resolved against this environment exactly like a GET. It is never itself persisted and must never be accepted by the Basemap write endpoints. */
-    importReview: {
-      name: string;
-      isCurrent: boolean;
-      isForPreview: boolean;
-      currentRoleConflict?: components['schemas']['importReviewRoleConflict'] & unknown;
-      previewRoleConflict?: components['schemas']['importReviewRoleConflict'] & unknown;
-      thumbnail:
-        | {
-            /** @enum {boolean} */
-            included: true;
-            width: number;
-            height: number;
-            /** @enum {string} */
-            mimeType: 'image/png' | 'image/webp';
-            /** @description The thumbnail binary, base64-encoded, for direct use as in-memory editor state. */
-            dataBase64: string;
-          }
-        | {
-            /** @enum {boolean} */
-            included: false;
-          };
-      layers: (components['schemas']['basemapLayerOutput'] & unknown)[];
-    };
     error: {
       message: string;
     };
@@ -377,7 +349,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['importReview'];
+          'application/json': components['schemas']['basemap'];
         };
       };
       400: components['responses']['badRequest'];

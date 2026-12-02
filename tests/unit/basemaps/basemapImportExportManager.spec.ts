@@ -45,7 +45,7 @@ describe('BasemapImportExportManager', () => {
     const logger = await jsLogger({ enabled: false });
     rasterCatalogClient = {
       // eslint-disable-next-line @typescript-eslint/require-await
-      resolveLayer: vi.fn(async (_domain: Domain.RASTER, uniqueness: { productId: string }) =>
+      resolveLayer: vi.fn(async (_domain: Domain.RASTER, uniqueness: { productId?: string | null }) =>
         uniqueness.productId === KNOWN_PRODUCT_ID ? RESOLVED_LAYER : null
       ),
     };
@@ -179,8 +179,9 @@ describe('BasemapImportExportManager', () => {
           },
         },
       ]);
-      expect(review.currentRoleConflict).toBeUndefined();
-      expect(review.thumbnail).toMatchObject({ included: true, width: DIMENSION, height: DIMENSION });
+      expect(review.id).toBe('DUMMY');
+      expect(review.thumbnail).toMatchObject({ width: DIMENSION, height: DIMENSION });
+      expect(review.thumbnail.url).toMatch(/^data:image\/png;base64,/);
     });
 
     it('reports an unresolved layer when the catalog resource is not found in this environment, without persisting anything', async () => {
@@ -257,21 +258,6 @@ describe('BasemapImportExportManager', () => {
         },
       ]);
       expect(rasterCatalogClient.resolveLayer).not.toHaveBeenCalled();
-    });
-
-    it('flags a role conflict when the import claims isCurrent and another basemap already owns it', async () => {
-      const portable = {
-        name: 'Imported Basemap',
-        isCurrent: true,
-        isForPreview: false,
-        thumbnail: { file: 'thumbnail.png', width: DIMENSION, height: DIMENSION },
-        layers: [],
-      };
-      const zipBuffer = await writeBasemapPackage(portable, buildPngBuffer());
-
-      const review = await manager.validateImport(zipBuffer);
-
-      expect(review.currentRoleConflict).toEqual({ basemapId: existingBasemap.id, basemapName: 'Existing Current' });
     });
   });
 });

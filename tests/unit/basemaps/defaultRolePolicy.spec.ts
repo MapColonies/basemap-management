@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { applyDefaultRoles, findCurrentOwner, findPreviewOwner } from '@src/basemaps/models/defaultRolePolicy';
+import { applyDefaultRoles } from '@src/basemaps/models/defaultRolePolicy';
 import type { PersistedBasemap } from '@src/basemaps/models/types';
+
+const findCurrentOwner = (basemaps: readonly PersistedBasemap[]): PersistedBasemap | undefined => basemaps.find((basemap) => basemap.isCurrent);
+const findPreviewOwner = (basemaps: readonly PersistedBasemap[]): PersistedBasemap | undefined => basemaps.find((basemap) => basemap.isForPreview);
 
 function makeBasemap(overrides: Partial<PersistedBasemap> & Pick<PersistedBasemap, 'id'>): PersistedBasemap {
   return {

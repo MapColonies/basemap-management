@@ -1,4 +1,3 @@
-import type { ProductType } from '@map-colonies/types';
 import {
   type Basemap as SharedBasemap,
   type BasemapLayerInput,
@@ -12,9 +11,7 @@ import {
   type RasterUniqueness,
 } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
-import type { z } from 'zod';
 import { ImageryProtocolType, type LayerRasterRecord } from './catalogTypes';
-import type { ImportReviewBaseSchema, ImportReviewRoleConflictSchema, ImportReviewThumbnailSchema } from './importReview.schema';
 
 export { ResourceResolutionStatus as Status } from '@map-colonies/app-shared';
 export type {
@@ -30,11 +27,6 @@ export type {
 export const THUMBNAIL_DIMENSION_PIXELS = 128;
 
 export const PROTOCOLS: readonly string[] = Object.values(ImageryProtocolType);
-
-export interface ResolvableRasterUniqueness {
-  productId: string;
-  productType: ProductType;
-}
 
 export type BasemapLayerSourceOutput = SharedBasemapLayerSourceOutput<LayerRasterRecord, CapabilityWMTS>;
 export type BasemapLayerOutput = SharedBasemapLayerOutput<LayerRasterRecord, CapabilityWMTS>;
@@ -60,11 +52,3 @@ export interface ImportPackageThumbnail {
   width: number;
   height: number;
 }
-
-export type ImportReviewRoleConflict = z.infer<typeof ImportReviewRoleConflictSchema>;
-
-export type ImportReviewLayer = BasemapLayerOutput;
-
-export type ImportReviewThumbnail = z.infer<typeof ImportReviewThumbnailSchema>;
-
-export type ImportReview = z.infer<typeof ImportReviewBaseSchema> & { layers: ImportReviewLayer[] };
