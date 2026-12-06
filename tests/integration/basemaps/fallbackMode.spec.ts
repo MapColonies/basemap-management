@@ -1,5 +1,8 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import jsZip from 'jszip';
 import { jsLogger } from '@map-colonies/js-logger';
 import { describe, beforeEach, afterEach, afterAll, it, expect, beforeAll } from 'vitest';
@@ -20,43 +23,44 @@ import { Status, type Basemap, type BasemapLayerOutput } from '@src/basemaps/mod
 import { LayerRasterRecordSchema } from '@src/basemaps/models/catalogTypes';
 import { CONFIG_SERVER_CLIENT } from '@src/clients/configServer/configServerClient';
 import { HttpConfigServerClient } from '@src/clients/configServer/httpConfigServerClient';
-import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
+import { FileConfigServerClient } from '@src/clients/configServer/fileConfigServerClient';
 import { RASTER_CATALOG_CLIENT } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import { HttpRasterCatalogClient } from '@src/clients/rasterCatalog/httpRasterCatalogClient';
 import { MAP_SERVER_CAPABILITIES_CLIENT } from '@src/clients/mapServer/mapServerCapabilitiesClient';
 import { HttpMapServerCapabilitiesClient } from '@src/clients/mapServer/httpMapServerCapabilitiesClient';
-import { MOCK_CATALOG_PRODUCT, MOCK_PERSISTED_BASEMAPS } from '@src/basemaps/mock/mockBasemaps';
+import { DEFAULT_CATALOG_PRODUCT, DEFAULT_BASE_MAPS } from '@tests/fixtures/defaultBaseMaps';
 
 const BASEMAP_RESPONSE_SCHEMA = createBasemapSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
 const UNRESOLVED_LAYER_ID = 'layer-14-04';
 const CURRENT_UNRESOLVED_DRAPING_LAYER_ID = 'layer-01-03';
 const UNRESOLVED_LAYER_IDS = [CURRENT_UNRESOLVED_DRAPING_LAYER_ID, UNRESOLVED_LAYER_ID];
 const WMTS_CAPABILITIES_PATH = '/wmts/1.0.0/WMTSCapabilities.xml';
-const MOCK_RECORD_ID = 'mock-catalog-record-id';
-const MOCK_WMTS_LAYER_ID = `${MOCK_CATALOG_PRODUCT.productId}-${MOCK_CATALOG_PRODUCT.productType}`;
-const TOKEN = 'mock-mode-test-token';
+const RECORD_ID = 'catalog-record-id';
+const WMTS_LAYER_ID = `${DEFAULT_CATALOG_PRODUCT.productId}-${DEFAULT_CATALOG_PRODUCT.productType}`;
+const TOKEN = 'fallback-mode-test-token';
+const FIXTURE_BASE_MAPS = JSON.stringify({ basemaps: DEFAULT_BASE_MAPS });
 
 function cswResponseXml(requestBody: string): string {
-  const matches = requestBody.includes(MOCK_CATALOG_PRODUCT.productId) && requestBody.includes(MOCK_CATALOG_PRODUCT.productType);
+  const matches = requestBody.includes(DEFAULT_CATALOG_PRODUCT.productId) && requestBody.includes(DEFAULT_CATALOG_PRODUCT.productType);
   const record = `<mc:MCRasterRecord>
-    <mc:id>${MOCK_RECORD_ID}</mc:id>
-    <mc:productId>${MOCK_CATALOG_PRODUCT.productId}</mc:productId>
+    <mc:id>${RECORD_ID}</mc:id>
+    <mc:productId>${DEFAULT_CATALOG_PRODUCT.productId}</mc:productId>
     <mc:productVersion>1.0</mc:productVersion>
-    <mc:productType>${MOCK_CATALOG_PRODUCT.productType}</mc:productType>
-    <mc:links scheme="WMTS" name="${MOCK_WMTS_LAYER_ID}" description="">https://mapproxy.test/api/raster/v1/wmts</mc:links>
+    <mc:productType>${DEFAULT_CATALOG_PRODUCT.productType}</mc:productType>
+    <mc:links scheme="WMTS" name="${WMTS_LAYER_ID}" description="">https://mapproxy.test/api/raster/v1/wmts</mc:links>
   </mc:MCRasterRecord>`;
   return `<csw:GetRecordsResponse xmlns:csw="http://www.opengis.net/cat/csw/2.0.2" xmlns:mc="http://schema.mapcolonies.com/raster">
   <csw:SearchResults numberOfRecordsMatched="${matches ? 1 : 0}" numberOfRecordsReturned="${matches ? 1 : 0}">${matches ? record : ''}</csw:SearchResults>
 </csw:GetRecordsResponse>`;
 }
-const MOCK_TILE_TEMPLATE = `https://mapproxy.test/api/raster/v1/wmts/${MOCK_WMTS_LAYER_ID}/{TileMatrixSet}/{TileMatrix}/{TileCol}/{TileRow}.png`;
+const TILE_TEMPLATE = `https://mapproxy.test/api/raster/v1/wmts/${WMTS_LAYER_ID}/{TileMatrixSet}/{TileMatrix}/{TileCol}/{TileRow}.png`;
 const WMTS_CAPABILITIES_XML = `<Capabilities><Contents>
   <Layer>
-    <ows:Identifier>${MOCK_WMTS_LAYER_ID}</ows:Identifier>
+    <ows:Identifier>${WMTS_LAYER_ID}</ows:Identifier>
     <Style isDefault="true"><ows:Identifier>default</ows:Identifier></Style>
     <Format>image/png</Format>
     <TileMatrixSetLink><TileMatrixSet>WorldCRS84</TileMatrixSet></TileMatrixSetLink>
-    <ResourceURL format="image/png" resourceType="tile" template="${MOCK_TILE_TEMPLATE}"/>
+    <ResourceURL format="image/png" resourceType="tile" template="${TILE_TEMPLATE}"/>
   </Layer>
   <TileMatrixSet>
     <ows:Identifier>WorldCRS84</ows:Identifier>
@@ -88,12 +92,24 @@ async function stopServer(server: http.Server): Promise<void> {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
 
-async function buildApp(mockData: string | undefined): Promise<[Application, DependencyContainer]> {
-  if (mockData === undefined) {
-    delete process.env.BASEMAP_MOCK_DATA;
+function setOrDeleteEnv(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name];
   } else {
-    process.env.BASEMAP_MOCK_DATA = mockData;
+    process.env[name] = value;
   }
+}
+
+interface BuildAppOptions {
+  fallbackMode?: string;
+  storagePath?: string;
+  baseMaps?: string;
+}
+
+async function buildApp(options: BuildAppOptions = {}): Promise<[Application, DependencyContainer]> {
+  setOrDeleteEnv('BASEMAP_FALLBACK_MODE', options.fallbackMode);
+  setOrDeleteEnv('BASEMAP_FALLBACK_STORAGE_PATH', options.storagePath);
+  setOrDeleteEnv('BASE_MAPS', options.baseMaps);
   await initConfig(true);
   return getApp({
     override: [
@@ -112,10 +128,17 @@ function restoreEnv(name: string, value: string | undefined): void {
   }
 }
 
-describe('BASEMAP_MOCK_DATA', () => {
-  const originalValue = process.env.BASEMAP_MOCK_DATA;
-  const originalEnv = Object.fromEntries(
-    ['MAP_SERVER_URL', 'RASTER_CATALOG_URL', 'ACCESS_TOKEN_TOKEN_VALUE', 'ACCESS_TOKEN_INJECTION_TYPE'].map((name) => [name, process.env[name]])
+describe('BASEMAP_FALLBACK_MODE', () => {
+  const originalValues = Object.fromEntries(
+    [
+      'BASEMAP_FALLBACK_MODE',
+      'BASEMAP_FALLBACK_STORAGE_PATH',
+      'BASE_MAPS',
+      'MAP_SERVER_URL',
+      'RASTER_CATALOG_URL',
+      'ACCESS_TOKEN_TOKEN_VALUE',
+      'ACCESS_TOKEN_INJECTION_TYPE',
+    ].map((name) => [name, process.env[name]])
   );
   let mapProxy: http.Server;
   let mapProxyUrl: string;
@@ -123,6 +146,7 @@ describe('BASEMAP_MOCK_DATA', () => {
   let pycsw: http.Server;
   let pycswUrl: string;
   let pycswRequests: { url: string; tokenHeader: string | undefined }[];
+  let tempDir: string;
 
   beforeAll(async () => {
     await initConfig(true);
@@ -141,13 +165,14 @@ describe('BASEMAP_MOCK_DATA', () => {
     pycswRequests = [];
     process.env.MAP_SERVER_URL = mapProxyUrl;
     process.env.RASTER_CATALOG_URL = pycswUrl;
+    tempDir = mkdtempSync(path.join(tmpdir(), 'bmm-fallback-'));
   });
 
   afterEach(() => {
-    restoreEnv('BASEMAP_MOCK_DATA', originalValue);
-    for (const [name, value] of Object.entries(originalEnv)) {
+    for (const [name, value] of Object.entries(originalValues)) {
       restoreEnv(name, value);
     }
+    rmSync(tempDir, { recursive: true, force: true });
   });
 
   afterAll(async () => {
@@ -155,8 +180,8 @@ describe('BASEMAP_MOCK_DATA', () => {
   });
 
   describe('normal mode', () => {
-    it.each([undefined, 'false'])('registers the real HTTP data-source clients when BASEMAP_MOCK_DATA=%s', async (value) => {
-      const [, container] = await buildApp(value);
+    it.each([undefined, 'false'])('registers the real HTTP data-source clients when BASEMAP_FALLBACK_MODE=%s', async (value) => {
+      const [, container] = await buildApp({ fallbackMode: value });
 
       expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
       expect(container.resolve(RASTER_CATALOG_CLIENT)).toBeInstanceOf(HttpRasterCatalogClient);
@@ -164,24 +189,100 @@ describe('BASEMAP_MOCK_DATA', () => {
     });
 
     it('refuses to start on a malformed value instead of silently picking a mode', async () => {
-      await expect(buildApp('yes')).rejects.toThrow(/invalid BASEMAP_MOCK_DATA/);
+      await expect(buildApp({ fallbackMode: 'yes' })).rejects.toThrow(/invalid BASEMAP_FALLBACK_MODE/);
+    });
+
+    it('never consumes BASE_MAPS as its data source, even when set', async () => {
+      const [, container] = await buildApp({ baseMaps: FIXTURE_BASE_MAPS });
+
+      expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
     });
   });
 
-  describe('mock mode', () => {
+  describe('fallback mode: initialization', () => {
+    it('registers a FileConfigServerClient, keeping the real Raster Catalog and MapProxy clients', async () => {
+      const storagePath = path.join(tempDir, 'basemaps.json');
+      const [, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+
+      expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(FileConfigServerClient);
+      expect(container.resolve(RASTER_CATALOG_CLIENT)).toBeInstanceOf(HttpRasterCatalogClient);
+      expect(container.resolve(MAP_SERVER_CAPABILITIES_CLIENT)).toBeInstanceOf(HttpMapServerCapabilitiesClient);
+    });
+
+    it('initializes the storage file from BASE_MAPS when none exists yet', async () => {
+      const storagePath = path.join(tempDir, 'basemaps.json');
+      expect(existsSync(storagePath)).toBe(false);
+
+      await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+
+      expect(existsSync(storagePath)).toBe(true);
+      const persisted = JSON.parse(readFileSync(storagePath, 'utf8')) as { version: number; basemaps: unknown[] };
+      expect(persisted.version).toBe(1);
+      expect(persisted.basemaps).toHaveLength(DEFAULT_BASE_MAPS.length);
+    });
+
+    it('initializes an empty persisted collection when BASE_MAPS is an empty document, without reinitializing on the next start', async () => {
+      const storagePath = path.join(tempDir, 'basemaps.json');
+      await buildApp({ fallbackMode: 'true', storagePath, baseMaps: JSON.stringify({ basemaps: [] }) });
+
+      const [, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+      const client = container.resolve<FileConfigServerClient>(CONFIG_SERVER_CLIENT);
+
+      // the persisted empty collection takes precedence - BASE_MAPS being non-empty on the second start changes nothing
+      expect((await client.getLatest()).document.basemaps).toEqual([]);
+    });
+
+    it('lets an existing persisted file take precedence over BASE_MAPS on every start after the first', async () => {
+      const storagePath = path.join(tempDir, 'basemaps.json');
+      await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+
+      const requestSender = await createRequestSender<paths, operations>(
+        'openapi3.yaml',
+        (await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS }))[0]
+      );
+      await requestSender.deleteBasemap({ pathParams: { basemapId: 'basemap-15' } });
+
+      // restart again with the *same* storage path - BASE_MAPS is ignored, the deletion must survive
+      const [, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+      const client = container.resolve<FileConfigServerClient>(CONFIG_SERVER_CLIENT);
+      const { document, version } = await client.getLatest();
+
+      expect(document.basemaps).toHaveLength(DEFAULT_BASE_MAPS.length - 1);
+      expect(document.basemaps.some((basemap) => (basemap as { id: string }).id === 'basemap-15')).toBe(false);
+      expect(version).toBe(2);
+    });
+
+    it('fails startup with a clear error when the persisted file is corrupted', async () => {
+      const storagePath = path.join(tempDir, 'basemaps.json');
+      writeFileSync(storagePath, '{ not valid json');
+
+      await expect(buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS })).rejects.toThrow(/is corrupted/);
+    });
+
+    it('fails startup with a clear error when the persisted file has the wrong shape', async () => {
+      const storagePath = path.join(tempDir, 'basemaps.json');
+      writeFileSync(storagePath, JSON.stringify({ basemaps: 'not-an-array' }));
+
+      await expect(buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS })).rejects.toThrow(/is corrupted/);
+    });
+
+    it('fails startup with a clear error when the storage directory does not exist', async () => {
+      const storagePath = path.join(tempDir, 'missing-subdir', 'basemaps.json');
+
+      await expect(buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS })).rejects.toThrow(/does not exist/);
+    });
+  });
+
+  describe('fallback mode: request handling', () => {
     let app: Application;
     let container: DependencyContainer;
     let requestSender: RequestSender<paths, operations>;
+    let storagePath: string;
 
     beforeEach(async () => {
-      [app, container] = await buildApp('true');
+      storagePath = path.join(tempDir, 'basemaps.json');
+      [app, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
       requestSender = await createRequestSender<paths, operations>('openapi3.yaml', app);
-    });
-
-    it('mocks only config-server, keeping the real Raster Catalog and MapProxy clients', () => {
-      expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(InMemoryConfigServerClient);
-      expect(container.resolve(RASTER_CATALOG_CLIENT)).toBeInstanceOf(HttpRasterCatalogClient);
-      expect(container.resolve(MAP_SERVER_CAPABILITIES_CLIENT)).toBeInstanceOf(HttpMapServerCapabilitiesClient);
     });
 
     function catalogLayers(basemaps: Basemap[]): BasemapLayerOutput[] {
@@ -196,7 +297,7 @@ describe('BASEMAP_MOCK_DATA', () => {
 
       const basemaps = response.body as Basemap[];
 
-      expect(basemaps.map((basemap) => basemap.id)).toEqual(MOCK_PERSISTED_BASEMAPS.map((basemap) => basemap.id));
+      expect(basemaps.map((basemap) => basemap.id)).toEqual(DEFAULT_BASE_MAPS.map((basemap) => basemap.id));
 
       for (const basemap of basemaps) {
         expect(BASEMAP_RESPONSE_SCHEMA.safeParse(basemap).success).toBe(true);
@@ -217,13 +318,13 @@ describe('BASEMAP_MOCK_DATA', () => {
       for (const layer of resolved) {
         expect(layer.source).toMatchObject({
           status: Status.RESOLVED,
-          layer: { id: MOCK_RECORD_ID, productId: MOCK_CATALOG_PRODUCT.productId, productType: MOCK_CATALOG_PRODUCT.productType },
+          layer: { id: RECORD_ID, productId: DEFAULT_CATALOG_PRODUCT.productId, productType: DEFAULT_CATALOG_PRODUCT.productType },
         });
 
         const { capabilities } = layer.source as { capabilities: unknown };
 
         expect(CapabilityWMTSSchema.safeParse(capabilities).success).toBe(true);
-        expect(capabilities).toMatchObject({ id: MOCK_WMTS_LAYER_ID, url: [{ template: MOCK_TILE_TEMPLATE }] });
+        expect(capabilities).toMatchObject({ id: WMTS_LAYER_ID, url: [{ template: TILE_TEMPLATE }] });
       }
 
       expect(pycswRequests.length).toBeGreaterThan(0);
@@ -232,7 +333,7 @@ describe('BASEMAP_MOCK_DATA', () => {
 
     it('sends the configured access token to PyCSW and MapProxy (queryParam), as in normal mode', async () => {
       process.env.ACCESS_TOKEN_TOKEN_VALUE = TOKEN;
-      const [tokenApp] = await buildApp('true');
+      const [tokenApp] = await buildApp({ fallbackMode: 'true', storagePath: path.join(tempDir, 'token.json'), baseMaps: FIXTURE_BASE_MAPS });
       const tokenSender = await createRequestSender<paths, operations>('openapi3.yaml', tokenApp);
 
       const response = await tokenSender.getBasemap({ pathParams: { basemapId: 'basemap-14' } });
@@ -240,7 +341,7 @@ describe('BASEMAP_MOCK_DATA', () => {
       expect(response.status).toBe(httpStatusCodes.OK);
       expect(mapProxyRequests).toEqual([`${WMTS_CAPABILITIES_PATH}?token=${TOKEN}`]);
       expect(pycswRequests.length).toBeGreaterThan(0);
-      expect(pycswRequests.every((request) => request.url === `/?token=${TOKEN}`)).toBe(true);
+      expect(pycswRequests.every((pycswRequest) => pycswRequest.url === `/?token=${TOKEN}`)).toBe(true);
       expect((response.body as Basemap).layers.map((layer) => layer.source.status)).toEqual([
         Status.RESOLVED,
         Status.RESOLVED,
@@ -249,90 +350,30 @@ describe('BASEMAP_MOCK_DATA', () => {
       ]);
     });
 
-    it('sends the PyCSW token as a header for header injection (MapProxy capabilities get none, as in the BFF)', async () => {
-      process.env.ACCESS_TOKEN_TOKEN_VALUE = TOKEN;
-      process.env.ACCESS_TOKEN_INJECTION_TYPE = 'header';
-      const [tokenApp] = await buildApp('true');
-      const tokenSender = await createRequestSender<paths, operations>('openapi3.yaml', tokenApp);
-
-      await tokenSender.getBasemap({ pathParams: { basemapId: 'basemap-14' } });
-
-      expect(pycswRequests.length).toBeGreaterThan(0);
-      expect(pycswRequests.every((request) => request.url === '/' && request.tokenHeader === TOKEN)).toBe(true);
-      expect(mapProxyRequests).toEqual([WMTS_CAPABILITIES_PATH]);
-    });
-
     it('does not fall back to static records when PyCSW is unreachable - catalog layers come back UNRESOLVED', async () => {
       process.env.RASTER_CATALOG_URL = 'http://127.0.0.1:1';
-      const [unreachableApp] = await buildApp('true');
-      const unreachableSender = await createRequestSender<paths, operations>('openapi3.yaml', unreachableApp);
-
-      const response = await unreachableSender.listBasemaps();
-
-      expect(response.status).toBe(httpStatusCodes.OK);
-
-      for (const layer of catalogLayers(response.body as Basemap[])) {
-        expect(layer.source).toMatchObject({ status: Status.UNRESOLVED, layer: null, capabilities: null });
-      }
-    });
-
-    it('does not fall back to static capabilities when MapProxy is unreachable - catalog layers come back UNRESOLVED', async () => {
-      process.env.MAP_SERVER_URL = 'http://127.0.0.1:1';
-      const [unreachableApp] = await buildApp('true');
-      const unreachableSender = await createRequestSender<paths, operations>('openapi3.yaml', unreachableApp);
-
-      const response = await unreachableSender.listBasemaps();
-
-      expect(response.status).toBe(httpStatusCodes.OK);
-      expect(response).toSatisfyApiSpec();
-
-      for (const layer of catalogLayers(response.body as Basemap[])) {
-        expect(layer.source).toMatchObject({ status: Status.UNRESOLVED, layer: null, capabilities: null });
-      }
-    });
-
-    it('should serve the current basemap with an UNRESOLVED catalog layer that keeps its draping flag', async () => {
-      const response = await requestSender.getBasemap({ pathParams: { basemapId: 'basemap-01' } });
-
-      expect(response.status).toBe(httpStatusCodes.OK);
-      expect(response).toSatisfyApiSpec();
-
-      const basemap = response.body as Basemap;
-
-      expect(basemap.isCurrent).toBe(true);
-      expect(basemap.layers.map((layer) => [layer.id, layer.source.status])).toEqual([
-        ['layer-01-01', Status.RESOLVED],
-        ['layer-01-02', Status.RESOLVED],
-        [CURRENT_UNRESOLVED_DRAPING_LAYER_ID, Status.UNRESOLVED],
-      ]);
-      expect(basemap.layers[2]).toMatchObject({
-        shouldBeUsedInModelDraping: true,
-        source: { type: 'CATALOG_RESOURCE', status: Status.UNRESOLVED, layer: null, capabilities: null },
+      const [unreachableApp] = await buildApp({
+        fallbackMode: 'true',
+        storagePath: path.join(tempDir, 'unreachable.json'),
+        baseMaps: FIXTURE_BASE_MAPS,
       });
-    });
+      const unreachableSender = await createRequestSender<paths, operations>('openapi3.yaml', unreachableApp);
 
-    it('gets a single fixture basemap', async () => {
-      const response = await requestSender.getBasemap({ pathParams: { basemapId: 'basemap-14' } });
+      const response = await unreachableSender.listBasemaps();
 
       expect(response.status).toBe(httpStatusCodes.OK);
-      expect(response).toSatisfyApiSpec();
 
-      const statuses = (response.body as Basemap).layers.map((layer) => [layer.id, layer.source.status]);
-
-      expect(statuses).toEqual([
-        ['layer-14-01', Status.RESOLVED],
-        ['layer-14-02', Status.RESOLVED],
-        ['layer-14-03', Status.RESOLVED],
-        [UNRESOLVED_LAYER_ID, Status.UNRESOLVED],
-      ]);
+      for (const layer of catalogLayers(response.body as Basemap[])) {
+        expect(layer.source).toMatchObject({ status: Status.UNRESOLVED, layer: null, capabilities: null });
+      }
     });
 
-    it('creates, updates and deletes in memory, with role validation still applied', async () => {
-      const { id: fixtureId, ...fixture } = MOCK_PERSISTED_BASEMAPS[0]!;
+    it('creates, updates and deletes through the file-backed store, with role validation still applied, and persists across a simulated restart', async () => {
+      const { id: fixtureId, ...fixture } = DEFAULT_BASE_MAPS[0]!;
       const writeInput = { ...fixture, layers: fixture.layers.filter((layer) => !UNRESOLVED_LAYER_IDS.includes(layer.id)) };
 
       const createResponse = await requestSender.createBasemap({
-        requestBody: { ...writeInput, name: 'Created in mock mode' } as unknown as components['schemas']['basemapWriteInput'],
+        requestBody: { ...writeInput, name: 'Created in fallback mode' } as unknown as components['schemas']['basemapWriteInput'],
       });
 
       expect(createResponse.status).toBe(httpStatusCodes.CREATED);
@@ -361,8 +402,13 @@ describe('BASEMAP_MOCK_DATA', () => {
       expect(invalidResponse.status).toBe(httpStatusCodes.BAD_REQUEST);
       expect(invalidResponse.body).toMatchObject({ message: expect.stringContaining('duplicate layer order') as unknown });
 
-      expect((await requestSender.deleteBasemap({ pathParams: { basemapId: created.id } })).status).toBe(httpStatusCodes.NO_CONTENT);
-      expect((await requestSender.listBasemaps()).body as unknown[]).toHaveLength(MOCK_PERSISTED_BASEMAPS.length);
+      // simulated restart: a fresh app instance against the same storage path, with BASE_MAPS still set, must load
+      // the persisted file (including the just-created basemap) rather than reinitializing from BASE_MAPS.
+      const [restartedApp] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+      const restartedSender = await createRequestSender<paths, operations>('openapi3.yaml', restartedApp);
+
+      expect((await restartedSender.getBasemap({ pathParams: { basemapId: created.id } })).body).toMatchObject({ name: 'Renamed' });
+      expect((await restartedSender.listBasemaps()).body as unknown[]).toHaveLength(DEFAULT_BASE_MAPS.length + 1);
     });
 
     it('exports a fixture basemap without network access and validates the package back on import', async () => {

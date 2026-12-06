@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/require-await -- every mock below stands in for the global `fetch` */
+/* eslint-disable @typescript-eslint/require-await */
 import { jsLogger } from '@map-colonies/js-logger';
 import { describe, afterEach, it, expect, vi } from 'vitest';
 import { Domain, ProductType } from '@map-colonies/types';
@@ -12,7 +12,9 @@ function envWith(url: string): IBasemapManagementEnv {
     mapServer: { url: '', exposureType: 'SERVICE' },
     accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '' },
     uploadLimits: { importPackageMaxSizeBytes: 1 },
-    mockData: false,
+    fallbackMode: false,
+    fallback: { storagePath: '/tmp/basemaps.json' },
+    baseMaps: { basemaps: [] },
   };
 }
 

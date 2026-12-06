@@ -10,7 +10,9 @@ const TEST_ENV: IBasemapManagementEnv = {
   mapServer: { url: '', exposureType: 'SERVICE' },
   accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '' },
   uploadLimits: { importPackageMaxSizeBytes: 1 },
-  mockData: false,
+  fallbackMode: false,
+  fallback: { storagePath: '/tmp/basemaps.json' },
+  baseMaps: { basemaps: [] },
 };
 
 describe('HttpConfigServerClient', () => {

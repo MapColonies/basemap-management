@@ -11,7 +11,7 @@ import { load } from 'js-yaml';
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
 import { PersistedBasemapSchema, type PersistedBasemap } from '@map-colonies/app-shared';
-import { MOCK_PERSISTED_BASEMAPS } from '@src/basemaps/mock/mockBasemaps';
+import { DEFAULT_BASE_MAPS } from '@tests/fixtures/defaultBaseMaps';
 import { findCollectionConflicts, findLayerConflicts } from '@src/basemaps/models/basemapInvariants';
 
 type JsonSchema = Record<string, unknown>;
@@ -76,7 +76,7 @@ function jsonSchemaAccepts(config: unknown): boolean {
   return validateWithConfigServerAjv(structuredClone(config));
 }
 
-const [externalAndCatalogBasemap] = MOCK_PERSISTED_BASEMAPS as [PersistedBasemap, ...PersistedBasemap[]];
+const [externalAndCatalogBasemap] = DEFAULT_BASE_MAPS as [PersistedBasemap, ...PersistedBasemap[]];
 const catalogLayer = externalAndCatalogBasemap.layers.find((layer) => layer.source.type === 'CATALOG_RESOURCE')!;
 const externalLayer = externalAndCatalogBasemap.layers.find((layer) => layer.source.type === 'EXTERNAL')!;
 
@@ -90,7 +90,7 @@ function withLayer(layer: unknown): { basemaps: unknown[] } {
 
 const VALID_CONFIGS: [string, unknown][] = [
   ['an empty basemap collection', { basemaps: [] }],
-  ['all mock-mode fixtures (multiple basemaps, catalog and external layers, unknown product)', { basemaps: MOCK_PERSISTED_BASEMAPS }],
+  ['all fallback-mode fixtures (multiple basemaps, catalog and external layers, unknown product)', { basemaps: DEFAULT_BASE_MAPS }],
   ['a basemap with no layers', { basemaps: [basemapWith({ layers: [] })] }],
   ['a layer without shouldBeUsedInModelDraping', withLayer({ ...catalogLayer, shouldBeUsedInModelDraping: undefined })],
   [
@@ -405,7 +405,7 @@ describe('basemaps config JSON Schema (config-server)', () => {
     });
 
     it('should not add defaults to a stored config', () => {
-      const config = { basemaps: structuredClone(MOCK_PERSISTED_BASEMAPS) };
+      const config = { basemaps: structuredClone(DEFAULT_BASE_MAPS) };
       const before = JSON.stringify(config);
 
       expect(validateWithConfigServerAjv(config)).toBe(true);

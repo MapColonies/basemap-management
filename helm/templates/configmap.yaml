@@ -27,6 +27,9 @@
   MAP_SERVER_URL: {{ quote .Values.env.mapServerUrl }}
   {{/* `quote` on a bare numeric value renders large numbers in scientific notation (e.g. "2.097152e+06") - `int64` first keeps it a plain integer string. */}}
   IMPORT_PACKAGE_MAX_SIZE_BYTES: {{ .Values.env.importPackageMaxSizeBytes | int64 | quote }}
+  BASEMAP_FALLBACK_MODE: {{ quote .Values.env.basemapFallbackMode }}
+  BASEMAP_FALLBACK_STORAGE_PATH: {{ quote .Values.env.basemapFallbackStoragePath }}
+  BASE_MAPS: {{ .Values.env.baseMaps | toJson | quote }}
 {{- end -}}
 
 {{ include "mc-chart.configmap" (dict "MAIN_OBJECT_BLOCK" $MAIN_OBJECT_BLOCK "COMPONENT_NAME" $COMPONENT_NAME "DATA" $DATA "WITH_TELEMETRY_TRACING" true "WITH_TELEMETRY_METRICS" false "context" .)}}

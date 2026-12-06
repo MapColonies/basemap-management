@@ -11,6 +11,12 @@ volumePermissions:
 # ------ volumes and volumeMounts -----
 persistence:
   enabled: false
+  mountPath: /data/basemaps
+  size: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ''
+  existingClaim: ''
 # ----------- command/debug -----------
 diagnosticMode:
   enabled: false
@@ -86,6 +92,10 @@ env:
   basemapsConfigSchemaId: https://mapcolonies.com/common/basemaps/v1
   rasterCatalogUrl: ''
   mapServerUrl: ''
+  basemapFallbackMode: false
+  basemapFallbackStoragePath: /data/basemaps/basemaps.json
+  baseMaps:
+    basemaps: []
   accessToken:
     attributeName: token
     injectionType: queryParam

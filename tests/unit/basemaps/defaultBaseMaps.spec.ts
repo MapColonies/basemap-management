@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { PersistedBasemapSchema } from '@map-colonies/app-shared';
 import { validateBasemapWriteInput } from '@src/basemaps/models/basemapValidation';
 import { findCollectionConflicts } from '@src/basemaps/models/basemapInvariants';
-import { MOCK_CATALOG_PRODUCT, MOCK_PERSISTED_BASEMAPS } from '@src/basemaps/mock/mockBasemaps';
+import { DEFAULT_CATALOG_PRODUCT, DEFAULT_BASE_MAPS } from '@tests/fixtures/defaultBaseMaps';
 
-describe('mock-mode fixtures', () => {
-  it.each(MOCK_PERSISTED_BASEMAPS.map((basemap) => [basemap.id, basemap] as const))(
+describe('default BASE_MAPS fixture (config/default.json)', () => {
+  it.each(DEFAULT_BASE_MAPS.map((basemap) => [basemap.id, basemap] as const))(
     'persisted basemap %s satisfies the persisted schema and the write-time business rules',
     (_id, basemap) => {
       expect(PersistedBasemapSchema.safeParse(basemap).success).toBe(true);
@@ -18,19 +18,19 @@ describe('mock-mode fixtures', () => {
   );
 
   it('has unique basemap ids and a single owner per role', () => {
-    expect(findCollectionConflicts(MOCK_PERSISTED_BASEMAPS)).toEqual([]);
+    expect(findCollectionConflicts(DEFAULT_BASE_MAPS)).toEqual([]);
   });
 
-  it('references the mock catalog product from at least one layer, and includes an unknown product to exercise UNRESOLVED', () => {
-    const productIds = MOCK_PERSISTED_BASEMAPS.flatMap((basemap) =>
+  it('references the default catalog product from at least one layer, and includes an unknown product to exercise UNRESOLVED', () => {
+    const productIds = DEFAULT_BASE_MAPS.flatMap((basemap) =>
       basemap.layers.flatMap(({ source }) => (source.type === 'CATALOG_RESOURCE' ? [source.uniqueness.productId] : []))
     );
 
-    expect(productIds).toContain(MOCK_CATALOG_PRODUCT.productId);
-    expect(productIds.some((productId) => productId !== MOCK_CATALOG_PRODUCT.productId)).toBe(true);
+    expect(productIds).toContain(DEFAULT_CATALOG_PRODUCT.productId);
+    expect(productIds.some((productId) => productId !== DEFAULT_CATALOG_PRODUCT.productId)).toBe(true);
   });
 
-  const externalDetails = MOCK_PERSISTED_BASEMAPS.flatMap((basemap) =>
+  const externalDetails = DEFAULT_BASE_MAPS.flatMap((basemap) =>
     basemap.layers.flatMap(({ id, source }) => (source.type === 'EXTERNAL' ? [[id, source.details] as const] : []))
   );
 

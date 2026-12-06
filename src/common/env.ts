@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ConfigType } from './config';
 
-const BASEMAP_MOCK_DATA = 'BASEMAP_MOCK_DATA';
+const BASEMAP_FALLBACK_MODE = 'BASEMAP_FALLBACK_MODE';
 const INJECTION_TYPES = ['header', 'queryparam'];
 
 const basemapManagementConfigSchema = z.object({
@@ -28,12 +28,18 @@ const basemapManagementConfigSchema = z.object({
   uploadLimits: z.object({
     importPackageMaxSizeBytes: z.coerce.number().finite().positive(),
   }),
+  fallback: z.object({
+    storagePath: z.string().min(1),
+  }),
+  baseMaps: z.object({
+    basemaps: z.array(z.unknown()),
+  }),
 });
 
 type BasemapManagementConfig = z.infer<typeof basemapManagementConfigSchema>;
 
 interface IBasemapManagementEnv extends BasemapManagementConfig {
-  mockData: boolean;
+  fallbackMode: boolean;
 }
 
 function parseStrictBoolean(name: string, value: string | undefined): boolean {
@@ -54,7 +60,7 @@ function getBasemapManagementEnv(config: Pick<ConfigType, 'getAll'>): IBasemapMa
   }
   return {
     ...result.data,
-    mockData: parseStrictBoolean(BASEMAP_MOCK_DATA, process.env[BASEMAP_MOCK_DATA]),
+    fallbackMode: parseStrictBoolean(BASEMAP_FALLBACK_MODE, process.env[BASEMAP_FALLBACK_MODE]),
   };
 }
 

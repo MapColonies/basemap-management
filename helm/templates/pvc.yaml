@@ -1,0 +1,5 @@
+{{- $COMPONENT_NAME := "backend" -}}
+{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+{{- $PERSISTENCE := merge (dict "name" (include "common.names.fullname" .)) .Values.persistence }}
+{{ include "mc-chart.pvc" (dict "COMPONENT_NAME" $COMPONENT_NAME "PERSISTENCE" $PERSISTENCE "context" .) }}
+{{- end }}

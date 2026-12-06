@@ -10,6 +10,7 @@ The service owns Basemap *configuration* only. It stores no tiles and no raster 
 - [API](#api)
 - [Data models](#data-models)
 - [Basemap migration utility](#basemap-migration-utility)
+- [Fallback mode](#fallback-mode)
 - [Testing](#testing)
 - [Build and deployment](#build-and-deployment)
 - [Development notes](#development-notes)
@@ -64,8 +65,8 @@ tests/             unit and integration tests
 
 - Node.js 24 (see [.nvmrc](.nvmrc))
 - npm
-- A reachable config-server. It is required for every `/basemaps` call, because all state lives there.
-- A reachable Raster Catalog (PyCSW) and MapProxy, to get resolved catalog layers - in both normal and [mock mode](#mock-mode). Without them catalog layers come back `UNRESOLVED`.
+- A reachable config-server. It is required for every `/basemaps` call in regular mode, because all state lives there. [Fallback mode](#fallback-mode) removes this requirement for basemap persistence specifically (boilerplate settings still need `@map-colonies/config`, see `CONFIG_OFFLINE_MODE` below).
+- A reachable Raster Catalog (PyCSW) and MapProxy, to get resolved catalog layers - in both regular and [fallback mode](#fallback-mode). Without them catalog layers come back `UNRESOLVED`.
 - Optional: Docker and Helm, for container and cluster deployment.
 
 ### Install
@@ -139,7 +140,9 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `accessToken.tokenValue` | `ACCESS_TOKEN_TOKEN_VALUE` | `''` | MapProxy token. Empty = unauthenticated requests. Never commit it; it is redacted from MapProxy and PyCSW client logs and errors. |
 | `rasterCatalog.url` | `RASTER_CATALOG_URL` | integration PyCSW (`''` in production/test) | Raster PyCSW base URL. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
 | `uploadLimits.importPackageMaxSizeBytes` | `IMPORT_PACKAGE_MAX_SIZE_BYTES` | `10485760` (10 MiB) | Max import package upload size. |
-| - | `BASEMAP_MOCK_DATA` | unset (off) | **Raw environment variable only (not a config file key). Development/demo only. Never enable in production.** `true` turns on [mock mode](#mock-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Deliberately not exposed in the Helm chart. Unrelated to `CONFIG_OFFLINE_MODE`. |
+| - | `BASEMAP_FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
+| `fallback.storagePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | `/data/basemaps/basemaps.json` | Where [fallback mode](#fallback-mode) persists its local JSON file. Unused in regular mode. |
+| `baseMaps.basemaps` | `BASE_MAPS` (JSON, `{ "basemaps": [...] }`) | `config/default.json`'s 15 dev fixtures (`[]` in `production.json`/`test.json`) | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
 
 Example git-ignored `config/local-development.json`:
 
@@ -319,6 +322,8 @@ Before deploying a stricter app-shared rule, find such entries in the config-ser
 
 Each write reads the latest document, applies the change, checks the collection invariants on the exact document it is about to send (see [Stored-document invariants](#stored-document-invariants)), and POSTs it with the version it was read at (`1` for a new document); config-server stores it as the next version and rejects a stale base version with `409`. A `404` from config-server on read is treated as an empty list. Writes within one process are serialized by an in-memory queue. There is no cross-replica lock: concurrent writes from different replicas rely on that `409` (any non-2xx reply becomes a `502`). Treat the Helm default of one replica as the safe setting.
 
+[Fallback mode](#fallback-mode) implements the same `IConfigServerClient` interface (read-latest-version, write-with-expected-base-version) against a local file instead of config-server, so this same optimistic-concurrency contract and the same in-memory write queue apply there too - with no cross-replica coordination at all, which is why the Helm chart refuses to render a multi-replica deployment with fallback mode enabled.
+
 ### Stored-document invariants
 
 Defined once in `src/basemaps/models/basemapInvariants.ts` (`findLayerConflicts`, `findCollectionConflicts`) and reused by the write, read and import flows:
@@ -347,6 +352,8 @@ This service owns the schema: `npm run generate:config-server-schema` (`scripts/
 ## Basemap migration utility
 
 `scripts/migrateBasemaps.js` converts basemaps from the old `{ "maps": [...] }` format into the `{ "basemaps": PersistedBasemap[] }` document stored in config-server. It is a standalone tool, not part of the service: the service never loads it and the Helm chart doesn't reference it. Every BMM image carries a prebuilt copy for distribution, see [From a running BMM pod](#from-a-running-bmm-pod).
+
+Its output is also exactly the document [fallback mode](#fallback-mode)'s `BASE_MAPS` expects - the same migrated file can seed either config-server or fallback storage, see [Enabling it in a deployment](#enabling-it-in-a-deployment).
 
 Inside this repository (dependencies installed) run it directly: `npm run migrate:basemaps -- --input <old.json> --output <migrated.json>`. For machines without this repository, npm or internet access, build the standalone bundle.
 
@@ -503,33 +510,67 @@ npm run helm-uninstall
 | `env.{requestPayloadLimit,responseCompressionEnabled}` | `REQUEST_PAYLOAD_LIMIT`, `RESPONSE_COMPRESSION_ENABLED` | Rendered only when `global.configManagment.enabled` is false. |
 | `env.{logLevel,logPrettyPrintEnabled}` | `LOG_LEVEL`, `LOG_PRETTY_PRINT_ENABLED` | Rendered by `helm-common`. |
 | `env.{opentelemetryLoggingEnabled,otlpLoggerEndpointUrl}` | `OPENTELEMETRY_LOGGING_ENABLED`, `OTLP_LOGGER_ENDPOINT_URL` | |
+| `env.basemapFallbackMode` | `BASEMAP_FALLBACK_MODE` | Disabled by default. See [Fallback mode](#fallback-mode) before enabling - it requires `persistence.enabled` and exactly one replica. |
+| `env.basemapFallbackStoragePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | Must fall under `persistence.mountPath` so it survives a pod restart. |
+| `env.baseMaps` | `BASE_MAPS` (rendered with `toJson`) | Seeds fallback storage on its first start. `[]` by default - populate from `scripts/migrateBasemaps.js`'s output before enabling fallback mode. |
+| `persistence.{enabled,mountPath,size,storageClassName,accessModes,existingClaim}` | - | PVC for fallback mode's storage file. `existingClaim` attaches to an already-provisioned claim instead of this chart creating one (`helm/templates/pvc.yaml`). Unused in regular mode. |
 
 Chart defaults: 1 replica, container port 8080, service port 80, OpenShift route enabled, ingress disabled (`/basemap-management` path if enabled), liveness/readiness probes on, 100m CPU / 128Mi memory. The placeholder `<CONFIG_MANAGEMENT_URL>` in `global.yaml` must be replaced.
 
 Deployment considerations:
 
-- The service is stateless; thumbnails are stored by data-service (uploaded via `catalog-web-app-bff`), and only their URLs live in the Basemaps document.
-- Run a single replica until write conflicts across replicas are handled (see [Persistence and concurrency](#persistence-and-concurrency)).
+- The service is stateless in regular mode; thumbnails are stored by data-service (uploaded via `catalog-web-app-bff`), and only their URLs live in the Basemaps document. [Fallback mode](#fallback-mode) is the deliberate exception - it persists to a local file on a mounted volume.
+- Run a single replica until write conflicts across replicas are handled (see [Persistence and concurrency](#persistence-and-concurrency)); fallback mode enforces this (the chart refuses to render with more than one replica while it is enabled).
 - CI ([.github/workflows](.github/workflows)) runs lint, OpenAPI lint, Helm lint, Snyk, tests, and a Docker build on pull requests; tagged releases (`v*`) push the image.
 
-## Mock mode
+## Fallback mode
 
-> **Never use mock mode in production.** Mock data is in-memory and non-persistent: writes are lost on restart and are not shared between replicas.
+`BASEMAP_FALLBACK_MODE=true` lets the service run basemap persistence with no config-server - an operational escape hatch for when config-server is broken or unreachable in a deployed environment (e.g. a newly-stood-up isolated network) and redeploying a new image is too slow. Unlike the in-memory mock mode it replaced, **it is deployment-grade: changes survive a restart, a pod replacement, or a Helm upgrade**, because they are persisted to a JSON file on a mounted volume instead of memory.
 
-`BASEMAP_MOCK_DATA=true` lets the service run with no config-server. It replaces **only basemap persistence**; Raster Catalog records and MapProxy capabilities are fetched from the real services, and everything else is the real pipeline (basemap manager, write validation, role policy, `CatalogResourceResolver`, import/export), so mock responses have exactly the same shape and API contract as normal ones and a consumer (e.g. `catalog-web-app-bff`) cannot tell the modes apart.
+It replaces **only basemap persistence**, exactly like the mock mode it replaced: Raster Catalog records and MapProxy capabilities are fetched from the real services, and everything else is the real pipeline (basemap manager, write validation, role policy, `CatalogResourceResolver`, import/export) - so a consumer (e.g. `catalog-web-app-bff`) cannot tell the modes apart.
 
-| Data source | Normal mode | Mock mode |
+| Data source | Regular mode | Fallback mode |
 | --- | --- | --- |
-| Basemap persistence | `HttpConfigServerClient` | `InMemoryConfigServerClient`, seeded with `src/basemaps/mock/mockBasemaps.ts` |
+| Basemap persistence | `HttpConfigServerClient` | `FileConfigServerClient`, a local JSON file at `BASEMAP_FALLBACK_STORAGE_PATH` |
 | Raster Catalog | `HttpRasterCatalogClient` | **Real service** - the same `HttpRasterCatalogClient`, using `rasterCatalog.url` |
 | MapProxy capabilities | `HttpMapServerCapabilitiesClient` | **Real service** - the same `HttpMapServerCapabilitiesClient`, using `mapServer.url` |
 
-The only fixtures are stored basemaps (the persisted write shape) - not precomputed API responses. Their catalog layers reference `MOCK_CATALOG_PRODUCT` in `mockBasemaps.ts` (`productId`/`productType`); at read time it is looked up in the configured PyCSW, and the record's WMTS link name is looked up in MapProxy's capabilities, so **that product must exist in the environment you point at** (change `MOCK_CATALOG_PRODUCT` to a product that does). Two fixture layers reference an unknown product and therefore come back `UNRESOLVED`: `basemap-14` / `layer-14-04`, and `basemap-01` / `layer-01-03` (in the current basemap, with `shouldBeUsedInModelDraping: true`). Thumbnails are inlined `data:` PNGs. The service logs a warning at startup when mock mode is on, and the fixture module is only loaded in that case.
+`CONFIG_OFFLINE_MODE` is unrelated and independent - it only decides where *boilerplate* settings come from (see [Configuration](#configuration)). If config-server is completely unreachable (both the basemaps document and the boilerplate settings), set both `BASEMAP_FALLBACK_MODE=true` and `CONFIG_OFFLINE_MODE=true`.
 
-**Mock mode requires a reachable Raster Catalog (PyCSW) and MapProxy.** Configure `rasterCatalog`, `mapServer` and, for protected routes, `accessToken` as in normal mode. There is no static fallback: if either is unset, unreachable, rejects the request (e.g. `401`), or does not have the product, the existing behaviour applies - a warning is logged and the catalog layers come back `UNRESOLVED` with `layer: null, capabilities: null`.
+### Initialization and restart semantics
+
+- **No persisted file yet** (first start with fallback mode enabled): the service parses `BASE_MAPS` (a JSON `{ "basemaps": [...] }` document, the same persisted-basemap format config-server stores) and writes it to `BASEMAP_FALLBACK_STORAGE_PATH` as the initial state. An empty `{ "basemaps": [] }` is valid initial data, not an error.
+- **A persisted file already exists**: it is loaded and `BASE_MAPS` is ignored entirely - a later change to `BASE_MAPS`, or leaving it set across restarts, never resets or overwrites existing data. This is the only precedence rule; there is no merge.
+- **Invalid `BASE_MAPS`** (not valid JSON, or not a `{ "basemaps": [...] }` object): startup fails explicitly with the offending detail, the same as any other invalid configuration (see [Configuration](#configuration)) - nothing is silently defaulted.
+- **A corrupted persisted file** (not valid JSON, or the wrong shape): startup fails explicitly naming the file; it is never silently discarded or reinitialized from `BASE_MAPS`.
+- **Missing or unwritable storage directory**: startup fails explicitly naming the directory, instead of silently falling back to in-memory or ephemeral storage - this is deliberate: if the persistent volume isn't actually mounted, the service must not start and quietly "work" on storage that disappears on the next restart.
+- Every write is atomic (write a temp file, then rename it into place in the same directory), so a crash or power loss mid-write leaves either the previous valid file or the new one, never a half-written one. A write is only acknowledged to the caller after the file is durably renamed.
+- Optimistic concurrency works exactly as with config-server: each write is tagged with the version it read, and a stale write is rejected (`502`, `UpstreamServiceError`) instead of silently overwritten.
+
+**Resetting fallback storage** is manual and explicit - there is no automatic or destructive reset. Stop the pod, delete or rename the storage file on the mounted volume, and start it again; it reinitializes from the current `BASE_MAPS`.
+
+### Enabling it in a deployment
+
+1. Prepare `BASE_MAPS` - see [Basemap migration utility](#basemap-migration-utility): run `migrateBasemaps.js` against the environment's legacy or current basemap data to get a `{ "basemaps": [...] }` document, the exact same one config-server would store.
+2. Set `persistence.enabled: true` and `env.baseMaps` (the migrated document) in that environment's Helm values; this provisions the PVC but leaves regular mode running - `env.basemapFallbackMode` stays `false` until you are ready to switch.
+3. When needed, set `env.basemapFallbackMode: true` and upgrade. **This requires `persistence.enabled: true` and exactly one replica** - the chart refuses to render otherwise (see [Persistence and concurrency](#persistence-and-concurrency)). No new image or chart version is needed for this switch; it is a values-only change.
+
+Because the PVC can be provisioned ahead of time while the service keeps running in regular mode, the only thing an operator does *at the moment of the config-server incident* is flip `basemapFallbackMode` to `true` and upgrade - no new preparation at that point.
+
+### Switching back to regular mode, and recovering fallback data
+
+Switching `basemapFallbackMode` back to `false` only changes where the service looks for data; it does **not** touch the fallback storage file, and it does **not** automatically write anything back to config-server - the two stores may have diverged (writes made in fallback mode are not in config-server yet), and an automatic sync in either direction could silently discard real changes.
+
+To carry changes made during fallback mode over to config-server once it is available again:
+
+1. Fetch the fallback storage file off the (former) fallback pod's volume (e.g. `kubectl cp` while the PVC is still attached, or a volume snapshot) - it is the plain JSON `{ "version": ..., "basemaps": [...] }` written by `FileConfigServerClient`; the `basemaps` array is already a `{ "basemaps": [...] }` persisted-basemap document, no conversion needed.
+2. Write that `{ "basemaps": [...] }` document to config-server directly (the same shape `migrateBasemaps.js` produces and `HttpConfigServerClient` posts), or re-`POST` the individual basemaps through the normal `/basemaps` API if you'd rather review them one at a time.
+3. Only then set `basemapFallbackMode: false` and upgrade.
+
+If you don't need to keep the fallback-mode changes (e.g. it was only ever serving the pre-populated `BASE_MAPS` data), skip straight to step 3.
 
 ```bash
-BASEMAP_MOCK_DATA=true npm run start:dev   # rasterCatalog/mapServer/accessToken from config/default.json + config/local-development.json
+BASEMAP_FALLBACK_MODE=true BASEMAP_FALLBACK_STORAGE_PATH=./basemaps.local.json npm run start:fallback
 ```
 
 ## Development notes

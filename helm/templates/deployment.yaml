@@ -1,3 +1,6 @@
 {{- $MAIN_OBJECT_BLOCK := "configValues" -}}
 {{- $COMPONENT_NAME := "backend" -}}
+{{- if and .Values.env.basemapFallbackMode (gt (int .Values.configValues.replicaCount) 1) }}
+{{- fail "basemap-management: env.basemapFallbackMode requires configValues.replicaCount=1 (fallback-mode persistence has no cross-replica coordination)" }}
+{{- end }}
 {{ include "mc-chart.deployment" (dict "MAIN_OBJECT_BLOCK" $MAIN_OBJECT_BLOCK "COMPONENT_NAME" $COMPONENT_NAME "context" .) }}

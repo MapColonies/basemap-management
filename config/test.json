@@ -4,5 +4,8 @@
   },
   "mapServer": {
     "url": ""
+  },
+  "baseMaps": {
+    "basemaps": []
   }
 }

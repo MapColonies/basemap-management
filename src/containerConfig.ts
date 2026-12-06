@@ -9,6 +9,7 @@ import { getTracing } from '@common/tracing';
 import { getBasemapManagementEnv } from '@common/env';
 import { CONFIG_SERVER_CLIENT } from '@src/clients/configServer/configServerClient';
 import { HttpConfigServerClient } from '@src/clients/configServer/httpConfigServerClient';
+import { FileConfigServerClient } from '@src/clients/configServer/fileConfigServerClient';
 import { RASTER_CATALOG_CLIENT } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import { HttpRasterCatalogClient } from '@src/clients/rasterCatalog/httpRasterCatalogClient';
 import { MAP_SERVER_CAPABILITIES_CLIENT } from '@src/clients/mapServer/mapServerCapabilitiesClient';
@@ -35,12 +36,17 @@ const registerExternalValues = async (options?: RegisterOptions): Promise<Depend
   const basemapManagementEnv = getBasemapManagementEnv(configInstance);
 
   let dataSourceDependencies: InjectionObject<unknown>[] = [{ token: CONFIG_SERVER_CLIENT, provider: { useClass: HttpConfigServerClient } }];
-  if (basemapManagementEnv.mockData) {
+  if (basemapManagementEnv.fallbackMode) {
     logger.warn({
-      msg: 'BASEMAP_MOCK_DATA=true - MOCK MODE: basemaps are served from in-memory fixtures; Raster Catalog (PyCSW) records and MapProxy capabilities are still fetched from the configured services. Writes are not persisted. NEVER use in production.',
+      msg: 'BASEMAP_FALLBACK_MODE=true - FALLBACK MODE: basemap persistence is a local file, not config-server. Raster Catalog (PyCSW) records and MapProxy capabilities are still fetched from the configured services. Requires exactly one replica.',
+      storagePath: basemapManagementEnv.fallback.storagePath,
     });
-    const { createMockDataSourceDependencies } = await import('./basemaps/mock/index.js');
-    dataSourceDependencies = createMockDataSourceDependencies();
+    const fileConfigServerClient = new FileConfigServerClient(
+      basemapManagementEnv.fallback.storagePath,
+      basemapManagementEnv.baseMaps.basemaps,
+      logger
+    );
+    dataSourceDependencies = [{ token: CONFIG_SERVER_CLIENT, provider: { useValue: fileConfigServerClient } }];
   }
 
   const dependencies: InjectionObject<unknown>[] = [

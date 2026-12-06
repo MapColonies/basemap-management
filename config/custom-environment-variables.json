@@ -17,5 +17,12 @@
   },
   "uploadLimits": {
     "importPackageMaxSizeBytes": "IMPORT_PACKAGE_MAX_SIZE_BYTES"
+  },
+  "fallback": {
+    "storagePath": "BASEMAP_FALLBACK_STORAGE_PATH"
+  },
+  "baseMaps": {
+    "__name": "BASE_MAPS",
+    "__format": "json"
   }
 }
