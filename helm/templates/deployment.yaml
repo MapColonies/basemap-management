@@ -1,6 +1,14 @@
 {{- $MAIN_OBJECT_BLOCK := "configValues" -}}
 {{- $COMPONENT_NAME := "backend" -}}
-{{- if and .Values.env.basemapFallbackMode (gt (int .Values.configValues.replicaCount) 1) }}
+{{- $FALLBACK_MODE := eq (toString .Values.env.basemapFallbackMode) "true" -}}
+{{- if and $FALLBACK_MODE (gt (int .Values.configValues.replicaCount) 1) }}
 {{- fail "basemap-management: env.basemapFallbackMode requires configValues.replicaCount=1 (fallback-mode persistence has no cross-replica coordination)" }}
+{{- end }}
+{{- if and $FALLBACK_MODE (not .Values.persistence.existingClaim) }}
+{{- fail "basemap-management: env.basemapFallbackMode requires persistence.existingClaim - this chart only references an already-provisioned claim (the shared internal-pvc-nfs), it never creates one" }}
+{{- end }}
+{{- $_ := set .Values.persistence "enabled" $FALLBACK_MODE -}}
+{{- if $FALLBACK_MODE }}
+{{- $_ := set .Values.configValues "updateStrategy" (dict "type" "Recreate") -}}
 {{- end }}
 {{ include "mc-chart.deployment" (dict "MAIN_OBJECT_BLOCK" $MAIN_OBJECT_BLOCK "COMPONENT_NAME" $COMPONENT_NAME "context" .) }}

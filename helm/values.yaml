@@ -10,13 +10,9 @@ volumePermissions:
   enabled: false
 # ------ volumes and volumeMounts -----
 persistence:
-  enabled: false
+  existingClaim: internal-pvc-nfs
+  subPath: basemaps
   mountPath: /data/basemaps
-  size: 1Gi
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: ''
-  existingClaim: ''
 # ----------- command/debug -----------
 diagnosticMode:
   enabled: false

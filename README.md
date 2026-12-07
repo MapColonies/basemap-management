@@ -322,7 +322,7 @@ Before deploying a stricter app-shared rule, find such entries in the config-ser
 
 Each write reads the latest document, applies the change, checks the collection invariants on the exact document it is about to send (see [Stored-document invariants](#stored-document-invariants)), and POSTs it with the version it was read at (`1` for a new document); config-server stores it as the next version and rejects a stale base version with `409`. A `404` from config-server on read is treated as an empty list. Writes within one process are serialized by an in-memory queue. There is no cross-replica lock: concurrent writes from different replicas rely on that `409` (any non-2xx reply becomes a `502`). Treat the Helm default of one replica as the safe setting.
 
-[Fallback mode](#fallback-mode) implements the same `IConfigServerClient` interface (read-latest-version, write-with-expected-base-version) against a local file instead of config-server, so this same optimistic-concurrency contract and the same in-memory write queue apply there too - with no cross-replica coordination at all, which is why the Helm chart refuses to render a multi-replica deployment with fallback mode enabled.
+[Fallback mode](#fallback-mode) implements the same `IConfigServerClient` interface (read-latest-version, write-with-expected-base-version) against a local file instead of config-server, so this same optimistic-concurrency contract and the same in-memory write queue apply there too - with no cross-replica coordination at all, which is why the Helm chart refuses to render a multi-replica deployment with fallback mode enabled, and pins it to the `Recreate` update strategy so that not even a rolling update puts two pods on the storage file at once.
 
 ### Stored-document invariants
 
@@ -510,17 +510,17 @@ npm run helm-uninstall
 | `env.{requestPayloadLimit,responseCompressionEnabled}` | `REQUEST_PAYLOAD_LIMIT`, `RESPONSE_COMPRESSION_ENABLED` | Rendered only when `global.configManagment.enabled` is false. |
 | `env.{logLevel,logPrettyPrintEnabled}` | `LOG_LEVEL`, `LOG_PRETTY_PRINT_ENABLED` | Rendered by `helm-common`. |
 | `env.{opentelemetryLoggingEnabled,otlpLoggerEndpointUrl}` | `OPENTELEMETRY_LOGGING_ENABLED`, `OTLP_LOGGER_ENDPOINT_URL` | |
-| `env.basemapFallbackMode` | `BASEMAP_FALLBACK_MODE` | Disabled by default. See [Fallback mode](#fallback-mode) before enabling - it requires `persistence.enabled` and exactly one replica. |
+| `env.basemapFallbackMode` | `BASEMAP_FALLBACK_MODE` | Disabled by default. See [Fallback mode](#fallback-mode) before enabling - it is what mounts the shared NFS claim, and it requires exactly one replica. |
 | `env.basemapFallbackStoragePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | Must fall under `persistence.mountPath` so it survives a pod restart. |
 | `env.baseMaps` | `BASE_MAPS` (rendered with `toJson`) | Seeds fallback storage on its first start. `[]` by default - populate from `scripts/migrateBasemaps.js`'s output before enabling fallback mode. |
-| `persistence.{enabled,mountPath,size,storageClassName,accessModes,existingClaim}` | - | PVC for fallback mode's storage file. `existingClaim` attaches to an already-provisioned claim instead of this chart creating one (`helm/templates/pvc.yaml`). Unused in regular mode. |
+| `persistence.{existingClaim,subPath,mountPath}` | - | Where fallback mode's storage file lives: the shared `internal-pvc-nfs` claim, under the BMM-only directory `/basemaps` at the volume root, mounted at `/data/basemaps`. This chart never creates, modifies or deletes a PVC - it only references one that already exists in the namespace. Unused in regular mode; `persistence.enabled` is derived from `env.basemapFallbackMode` in `helm/templates/deployment.yaml` and is not an operator knob. |
 
 Chart defaults: 1 replica, container port 8080, service port 80, OpenShift route enabled, ingress disabled (`/basemap-management` path if enabled), liveness/readiness probes on, 100m CPU / 128Mi memory. The placeholder `<CONFIG_MANAGEMENT_URL>` in `global.yaml` must be replaced.
 
 Deployment considerations:
 
-- The service is stateless in regular mode; thumbnails are stored by data-service (uploaded via `catalog-web-app-bff`), and only their URLs live in the Basemaps document. [Fallback mode](#fallback-mode) is the deliberate exception - it persists to a local file on a mounted volume.
-- Run a single replica until write conflicts across replicas are handled (see [Persistence and concurrency](#persistence-and-concurrency)); fallback mode enforces this (the chart refuses to render with more than one replica while it is enabled).
+- The service is stateless in regular mode; thumbnails are stored by data-service (uploaded via `catalog-web-app-bff`), and only their URLs live in the Basemaps document. [Fallback mode](#fallback-mode) is the deliberate exception - it persists to a JSON file in its own directory on the project's shared NFS claim, `internal-pvc-nfs`.
+- Run a single replica until write conflicts across replicas are handled (see [Persistence and concurrency](#persistence-and-concurrency)); fallback mode enforces this (the chart refuses to render with more than one replica while it is enabled) and additionally pins the deployment to the `Recreate` update strategy, so a rolling update cannot briefly run two pods against the same storage file - which the shared claim's `ReadWriteMany` access mode would otherwise allow.
 - CI ([.github/workflows](.github/workflows)) runs lint, OpenAPI lint, Helm lint, Snyk, tests, and a Docker build on pull requests; tagged releases (`v*`) push the image.
 
 ## Fallback mode
@@ -544,18 +544,53 @@ It replaces **only basemap persistence**, exactly like the mock mode it replaced
 - **Invalid `BASE_MAPS`** (not valid JSON, or not a `{ "basemaps": [...] }` object): startup fails explicitly with the offending detail, the same as any other invalid configuration (see [Configuration](#configuration)) - nothing is silently defaulted.
 - **A corrupted persisted file** (not valid JSON, or the wrong shape): startup fails explicitly naming the file; it is never silently discarded or reinitialized from `BASE_MAPS`.
 - **Missing or unwritable storage directory**: startup fails explicitly naming the directory, instead of silently falling back to in-memory or ephemeral storage - this is deliberate: if the persistent volume isn't actually mounted, the service must not start and quietly "work" on storage that disappears on the next restart.
-- Every write is atomic (write a temp file, then rename it into place in the same directory), so a crash or power loss mid-write leaves either the previous valid file or the new one, never a half-written one. A write is only acknowledged to the caller after the file is durably renamed.
+- Every write is atomic (write a temp file, then rename it into place in the same directory), so a crash or power loss mid-write leaves either the previous valid file or the new one, never a half-written one. A write is only acknowledged to the caller after the file is durably renamed. The temp file is created in the same directory on the same NFS share, so the rename stays a single-filesystem rename - atomic on NFSv4 too - and its name carries a UUID, so concurrent writers can never pick the same temp path.
 - Optimistic concurrency works exactly as with config-server: each write is tagged with the version it read, and a stale write is rejected (`502`, `UpstreamServiceError`) instead of silently overwritten.
 
-**Resetting fallback storage** is manual and explicit - there is no automatic or destructive reset. Stop the pod, delete or rename the storage file on the mounted volume, and start it again; it reinitializes from the current `BASE_MAPS`.
+**Resetting fallback storage** is manual and explicit - there is no automatic or destructive reset. Nothing in the chart deletes it either: turning `basemapFallbackMode` off, turning it back on, redeploying, or a `helm upgrade` all leave the file untouched, because the chart never owns the claim. To reset, stop the pod, delete or rename `/basemaps/basemaps.json` on the share, and start it again; it reinitializes from the current `BASE_MAPS`.
+
+### Where fallback storage lives
+
+Fallback mode does **not** get a PVC of its own. It mounts the shared NFS claim that every
+domain already has, `internal-pvc-nfs` - provisioned per namespace by the `global` chart
+(`global.persistences[]`, `ReadWriteMany`, storage class `nfs`), the same claim raster, 3d,
+dem and automation mount. This chart only *references* it: it never creates, modifies or
+deletes that claim, and `helm template` emits no `PersistentVolumeClaim` object in either
+mode.
+
+| | |
+| --- | --- |
+| Claim | `internal-pvc-nfs` (must already exist in the release namespace) |
+| `subPath` | `basemaps` - BMM's own directory at the volume root. The kubelet creates it on first mount if it does not exist, and never touches it or its contents if it does. |
+| Mount path in the container | `/data/basemaps` |
+| Storage file | `/data/basemaps/basemaps.json` in the container = **`/basemaps/basemaps.json`** relative to the NFS root |
+
+Because the volume is mounted with a `subPath`, the container sees nothing but that one
+directory - BMM cannot read or write any other service's files on the shared volume, and
+nothing it does there can collide with them. The directory itself is created by the kubelet
+on first mount if it isn't there yet.
+
+The mount is tied to `env.basemapFallbackMode`: `persistence.enabled` is derived from it in
+`helm/templates/deployment.yaml`, so regular mode renders with no PVC volume and no extra
+`volumeMount` at all, and the two can never drift apart.
 
 ### Enabling it in a deployment
 
 1. Prepare `BASE_MAPS` - see [Basemap migration utility](#basemap-migration-utility): run `migrateBasemaps.js` against the environment's legacy or current basemap data to get a `{ "basemaps": [...] }` document, the exact same one config-server would store.
-2. Set `persistence.enabled: true` and `env.baseMaps` (the migrated document) in that environment's Helm values; this provisions the PVC but leaves regular mode running - `env.basemapFallbackMode` stays `false` until you are ready to switch.
-3. When needed, set `env.basemapFallbackMode: true` and upgrade. **This requires `persistence.enabled: true` and exactly one replica** - the chart refuses to render otherwise (see [Persistence and concurrency](#persistence-and-concurrency)). No new image or chart version is needed for this switch; it is a values-only change.
+2. Set `env.baseMaps` (the migrated document) in that environment's Helm values; this leaves regular mode running - `env.basemapFallbackMode` stays `false` until you are ready to switch. No storage preparation is needed, because the shared claim already exists.
+3. When needed, set `env.basemapFallbackMode: true` and upgrade. **This requires exactly one replica and `persistence.existingClaim` set** - the chart refuses to render otherwise (see [Persistence and concurrency](#persistence-and-concurrency)). No new image or chart version is needed for this switch; it is a values-only change.
 
-Because the PVC can be provisioned ahead of time while the service keeps running in regular mode, the only thing an operator does *at the moment of the config-server incident* is flip `basemapFallbackMode` to `true` and upgrade - no new preparation at that point.
+Because the storage is the already-provisioned shared claim, the only thing an operator does *at the moment of the config-server incident* is flip `basemapFallbackMode` to `true` and upgrade - no new preparation at that point.
+
+**Operational prerequisites**
+
+- `internal-pvc-nfs` must exist in the release namespace. It is deployed by the `global`
+  chart, not by this one; if it is missing, the pod stays `Pending` on an unbound claim.
+- The share must be writable by the pod's (OpenShift-assigned, arbitrary) UID. The service
+  probes the directory at startup and refuses to start with an explicit error if it is not
+  writable, rather than running on storage that silently loses data - see
+  [Initialization and restart semantics](#initialization-and-restart-semantics).
+- Nothing else must write to `/basemaps/` on the share. It is BMM's directory.
 
 ### Switching back to regular mode, and recovering fallback data
 
@@ -563,7 +598,7 @@ Switching `basemapFallbackMode` back to `false` only changes where the service l
 
 To carry changes made during fallback mode over to config-server once it is available again:
 
-1. Fetch the fallback storage file off the (former) fallback pod's volume (e.g. `kubectl cp` while the PVC is still attached, or a volume snapshot) - it is the plain JSON `{ "version": ..., "basemaps": [...] }` written by `FileConfigServerClient`; the `basemaps` array is already a `{ "basemaps": [...] }` persisted-basemap document, no conversion needed.
+1. Fetch the fallback storage file - `/data/basemaps/basemaps.json` in the pod, `/basemaps/basemaps.json` on the shared NFS share (e.g. `kubectl cp` while the pod is still running, or straight off the share) - it is the plain JSON `{ "version": ..., "basemaps": [...] }` written by `FileConfigServerClient`; the `basemaps` array is already a `{ "basemaps": [...] }` persisted-basemap document, no conversion needed.
 2. Write that `{ "basemaps": [...] }` document to config-server directly (the same shape `migrateBasemaps.js` produces and `HttpConfigServerClient` posts), or re-`POST` the individual basemaps through the normal `/basemaps` API if you'd rather review them one at a time.
 3. Only then set `basemapFallbackMode: false` and upgrade.
 
