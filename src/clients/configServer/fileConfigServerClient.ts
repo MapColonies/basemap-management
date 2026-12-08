@@ -65,7 +65,9 @@ function writeStateAtomically(filePath: string, state: IPersistedFileState): voi
   } catch (error) {
     try {
       unlinkSync(tempPath);
-    } catch {}
+    } catch {
+      // best effort cleanup: the original write already failed, so a leftover temp file must not mask that error
+    }
     throw new UpstreamServiceError(`failed to persist basemap fallback storage file "${filePath}": ${String(error)}`);
   }
 }
