@@ -28,25 +28,30 @@ import { RASTER_CATALOG_CLIENT } from '@src/clients/rasterCatalog/rasterCatalogC
 import { HttpRasterCatalogClient } from '@src/clients/rasterCatalog/httpRasterCatalogClient';
 import { MAP_SERVER_CAPABILITIES_CLIENT } from '@src/clients/mapServer/mapServerCapabilitiesClient';
 import { HttpMapServerCapabilitiesClient } from '@src/clients/mapServer/httpMapServerCapabilitiesClient';
-import { DEFAULT_CATALOG_PRODUCT, DEFAULT_BASE_MAPS } from '@tests/fixtures/defaultBaseMaps';
+import {
+  FIXTURE_CATALOG_PRODUCT,
+  FIXTURE_UNRESOLVED_LAYER_IDS,
+  FALLBACK_BASEMAPS,
+  currentBasemap,
+  compositeBasemap,
+  minimalBasemap,
+} from '@tests/fixtures/fallbackBasemaps';
 
 const BASEMAP_RESPONSE_SCHEMA = createBasemapSchema(LayerRasterRecordSchema, CapabilityWMTSSchema);
-const UNRESOLVED_LAYER_ID = 'layer-14-04';
-const CURRENT_UNRESOLVED_DRAPING_LAYER_ID = 'layer-01-03';
-const UNRESOLVED_LAYER_IDS = [CURRENT_UNRESOLVED_DRAPING_LAYER_ID, UNRESOLVED_LAYER_ID];
+const UNRESOLVED_LAYER_IDS = FIXTURE_UNRESOLVED_LAYER_IDS;
 const WMTS_CAPABILITIES_PATH = '/wmts/1.0.0/WMTSCapabilities.xml';
 const RECORD_ID = 'catalog-record-id';
-const WMTS_LAYER_ID = `${DEFAULT_CATALOG_PRODUCT.productId}-${DEFAULT_CATALOG_PRODUCT.productType}`;
+const WMTS_LAYER_ID = `${FIXTURE_CATALOG_PRODUCT.productId}-${FIXTURE_CATALOG_PRODUCT.productType}`;
 const TOKEN = 'fallback-mode-test-token';
-const FIXTURE_BASE_MAPS = JSON.stringify({ basemaps: DEFAULT_BASE_MAPS });
+const FIXTURE_BASE_MAPS = JSON.stringify({ basemaps: FALLBACK_BASEMAPS });
 
 function cswResponseXml(requestBody: string): string {
-  const matches = requestBody.includes(DEFAULT_CATALOG_PRODUCT.productId) && requestBody.includes(DEFAULT_CATALOG_PRODUCT.productType);
+  const matches = requestBody.includes(FIXTURE_CATALOG_PRODUCT.productId) && requestBody.includes(FIXTURE_CATALOG_PRODUCT.productType);
   const record = `<mc:MCRasterRecord>
     <mc:id>${RECORD_ID}</mc:id>
-    <mc:productId>${DEFAULT_CATALOG_PRODUCT.productId}</mc:productId>
+    <mc:productId>${FIXTURE_CATALOG_PRODUCT.productId}</mc:productId>
     <mc:productVersion>1.0</mc:productVersion>
-    <mc:productType>${DEFAULT_CATALOG_PRODUCT.productType}</mc:productType>
+    <mc:productType>${FIXTURE_CATALOG_PRODUCT.productType}</mc:productType>
     <mc:links scheme="WMTS" name="${WMTS_LAYER_ID}" description="">https://mapproxy.test/api/raster/v1/wmts</mc:links>
   </mc:MCRasterRecord>`;
   return `<csw:GetRecordsResponse xmlns:csw="http://www.opengis.net/cat/csw/2.0.2" xmlns:mc="http://schema.mapcolonies.com/raster">
@@ -218,7 +223,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
       expect(existsSync(storagePath)).toBe(true);
       const persisted = JSON.parse(readFileSync(storagePath, 'utf8')) as { version: number; basemaps: unknown[] };
       expect(persisted.version).toBe(1);
-      expect(persisted.basemaps).toHaveLength(DEFAULT_BASE_MAPS.length);
+      expect(persisted.basemaps).toHaveLength(FALLBACK_BASEMAPS.length);
     });
 
     it('initializes an empty persisted collection when BASE_MAPS is an empty document, without reinitializing on the next start', async () => {
@@ -240,15 +245,15 @@ describe('BASEMAP_FALLBACK_MODE', () => {
         'openapi3.yaml',
         (await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS }))[0]
       );
-      await requestSender.deleteBasemap({ pathParams: { basemapId: 'basemap-15' } });
+      await requestSender.deleteBasemap({ pathParams: { basemapId: minimalBasemap.id } });
 
       // restart again with the *same* storage path - BASE_MAPS is ignored, the deletion must survive
       const [, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
       const client = container.resolve<FileConfigServerClient>(CONFIG_SERVER_CLIENT);
       const { document, version } = await client.getLatest();
 
-      expect(document.basemaps).toHaveLength(DEFAULT_BASE_MAPS.length - 1);
-      expect(document.basemaps.some((basemap) => (basemap as { id: string }).id === 'basemap-15')).toBe(false);
+      expect(document.basemaps).toHaveLength(FALLBACK_BASEMAPS.length - 1);
+      expect(document.basemaps.some((basemap) => (basemap as { id: string }).id === minimalBasemap.id)).toBe(false);
       expect(version).toBe(2);
     });
 
@@ -297,7 +302,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
 
       const basemaps = response.body as Basemap[];
 
-      expect(basemaps.map((basemap) => basemap.id)).toEqual(DEFAULT_BASE_MAPS.map((basemap) => basemap.id));
+      expect(basemaps.map((basemap) => basemap.id)).toEqual(FALLBACK_BASEMAPS.map((basemap) => basemap.id));
 
       for (const basemap of basemaps) {
         expect(BASEMAP_RESPONSE_SCHEMA.safeParse(basemap).success).toBe(true);
@@ -318,7 +323,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
       for (const layer of resolved) {
         expect(layer.source).toMatchObject({
           status: Status.RESOLVED,
-          layer: { id: RECORD_ID, productId: DEFAULT_CATALOG_PRODUCT.productId, productType: DEFAULT_CATALOG_PRODUCT.productType },
+          layer: { id: RECORD_ID, productId: FIXTURE_CATALOG_PRODUCT.productId, productType: FIXTURE_CATALOG_PRODUCT.productType },
         });
 
         const { capabilities } = layer.source as { capabilities: unknown };
@@ -336,7 +341,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
       const [tokenApp] = await buildApp({ fallbackMode: 'true', storagePath: path.join(tempDir, 'token.json'), baseMaps: FIXTURE_BASE_MAPS });
       const tokenSender = await createRequestSender<paths, operations>('openapi3.yaml', tokenApp);
 
-      const response = await tokenSender.getBasemap({ pathParams: { basemapId: 'basemap-14' } });
+      const response = await tokenSender.getBasemap({ pathParams: { basemapId: compositeBasemap.id } });
 
       expect(response.status).toBe(httpStatusCodes.OK);
       expect(mapProxyRequests).toEqual([`${WMTS_CAPABILITIES_PATH}?token=${TOKEN}`]);
@@ -369,7 +374,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
     });
 
     it('creates, updates and deletes through the file-backed store, with role validation still applied, and persists across a simulated restart', async () => {
-      const { id: fixtureId, ...fixture } = DEFAULT_BASE_MAPS[0]!;
+      const { id: fixtureId, ...fixture } = currentBasemap;
       const writeInput = { ...fixture, layers: fixture.layers.filter((layer) => !UNRESOLVED_LAYER_IDS.includes(layer.id)) };
 
       const createResponse = await requestSender.createBasemap({
@@ -408,11 +413,11 @@ describe('BASEMAP_FALLBACK_MODE', () => {
       const restartedSender = await createRequestSender<paths, operations>('openapi3.yaml', restartedApp);
 
       expect((await restartedSender.getBasemap({ pathParams: { basemapId: created.id } })).body).toMatchObject({ name: 'Renamed' });
-      expect((await restartedSender.listBasemaps()).body as unknown[]).toHaveLength(DEFAULT_BASE_MAPS.length + 1);
+      expect((await restartedSender.listBasemaps()).body as unknown[]).toHaveLength(FALLBACK_BASEMAPS.length + 1);
     });
 
     it('exports a fixture basemap without network access and validates the package back on import', async () => {
-      const exportResponse = await request(app).get('/basemaps/basemap-14/export').buffer(true).parse(binaryParser);
+      const exportResponse = await request(app).get(`/basemaps/${compositeBasemap.id}/export`).buffer(true).parse(binaryParser);
 
       expect(exportResponse.status).toBe(httpStatusCodes.OK);
 
@@ -432,11 +437,11 @@ describe('BASEMAP_FALLBACK_MODE', () => {
         id: string;
         name: string;
         layers: BasemapLayerOutput[];
-        thumbnail: { url: string; width: number; height: number };
+        thumbnail: { url: string };
       };
 
       expect(review.id).toBe('DUMMY');
-      expect(review.name).toBe('Custom Raster Composite');
+      expect(review.name).toBe(compositeBasemap.name);
       expect(review.thumbnail.url).toMatch(/^data:image\/png;base64,/);
       expect(review.layers.map((layer) => layer.source.status)).toEqual([Status.RESOLVED, Status.RESOLVED, Status.RESOLVED, Status.UNRESOLVED]);
     });

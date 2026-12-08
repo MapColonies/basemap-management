@@ -17,12 +17,12 @@ import { SERVICES } from '@common/constants';
 import { initConfig } from '@src/common/config';
 import { CONFIG_SERVER_CLIENT } from '@src/clients/configServer/configServerClient';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
+import { buildPngBuffer, buildWebpVp8xBuffer } from '@tests/helpers/imageBuffers';
 import { RASTER_CATALOG_CLIENT, type IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import { UpstreamServiceError } from '@common/errors';
 import { MAP_SERVER_CAPABILITIES_CLIENT, type IMapServerCapabilitiesClient } from '@src/clients/mapServer/mapServerCapabilitiesClient';
 import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
 
-const DIMENSION = 128;
 const KNOWN_PRODUCT_ID = '12345';
 const WMTS_LINK_NAME = '12345-Orthophoto';
 const RESOLVED_LAYER: LayerRasterRecord = {
@@ -44,18 +44,6 @@ function binaryParser(res: SuperagentResponse, callback: (err: Error | null, bod
   const chunks: Buffer[] = [];
   res.on('data', (chunk: Buffer) => chunks.push(chunk));
   res.on('end', () => callback(null, Buffer.concat(chunks)));
-}
-
-function buildPngBuffer(): Buffer {
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const chunkLength = Buffer.alloc(4);
-  chunkLength.writeUInt32BE(13);
-  const chunkType = Buffer.from('IHDR', 'ascii');
-  const width = Buffer.alloc(4);
-  width.writeUInt32BE(DIMENSION);
-  const height = Buffer.alloc(4);
-  height.writeUInt32BE(DIMENSION);
-  return Buffer.concat([signature, chunkLength, chunkType, width, height, Buffer.alloc(9)]);
 }
 
 describe('basemaps', () => {
@@ -463,7 +451,7 @@ describe('basemaps', () => {
         name: 'Imported',
         isCurrent: false,
         isForPreview: false,
-        thumbnail: { file: 'thumbnail.png', width: DIMENSION, height: DIMENSION },
+        thumbnail: { file: 'thumbnail.png' },
         layers: [
           {
             id: 'l1',
@@ -506,6 +494,98 @@ describe('basemaps', () => {
       const listResponse = await requestSender.listBasemaps();
 
       expect(listResponse.body).toEqual([]);
+    });
+
+    it.each([
+      ['a non-square thumbnail', buildPngBuffer(512, 128), 'thumbnail.png', 'image/png'],
+      ['a thumbnail far larger than the old fixed size', buildPngBuffer(2048, 2048), 'thumbnail.png', 'image/png'],
+      ['a single-pixel thumbnail', buildPngBuffer(1, 1), 'thumbnail.png', 'image/png'],
+      ['a WebP thumbnail', buildWebpVp8xBuffer(300, 90), 'thumbnail.webp', 'image/webp'],
+    ])('validates an import package carrying %s', async (_label, thumbnailBuffer, fileName, expectedMimeType) => {
+      const portable = {
+        name: 'Imported',
+        isCurrent: false,
+        isForPreview: false,
+        thumbnail: { file: fileName },
+        layers: [] as unknown[],
+      };
+      const zip = new jsZip();
+      zip.file('basemap.json', JSON.stringify(portable));
+      zip.file(fileName, thumbnailBuffer);
+      const packageBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+
+      const response = await request(app)
+        .post('/basemaps/import/validate')
+        .attach('package', packageBuffer, { filename: 'basemap.zip', contentType: 'application/zip' });
+
+      expect(response.status).toBe(httpStatusCodes.OK);
+      expect(response).toSatisfyApiSpec();
+
+      const body = response.body as { thumbnail: Record<string, unknown> };
+
+      expect(body.thumbnail).toEqual({ url: `data:${expectedMimeType};base64,${thumbnailBuffer.toString('base64')}` });
+    });
+
+    it('validates an import package written before the manifest dropped thumbnail width/height', async () => {
+      const legacyPortable = {
+        name: 'Legacy Package',
+        isCurrent: false,
+        isForPreview: false,
+        thumbnail: { file: 'thumbnail.png', width: 128, height: 128 },
+        layers: [] as unknown[],
+      };
+      const zip = new jsZip();
+      zip.file('basemap.json', JSON.stringify(legacyPortable));
+      zip.file('thumbnail.png', buildPngBuffer());
+      const packageBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+
+      const response = await request(app)
+        .post('/basemaps/import/validate')
+        .attach('package', packageBuffer, { filename: 'basemap.zip', contentType: 'application/zip' });
+
+      expect(response.status).toBe(httpStatusCodes.OK);
+      expect(response).toSatisfyApiSpec();
+      expect((response.body as { name: string }).name).toBe('Legacy Package');
+      expect((response.body as { thumbnail: Record<string, unknown> }).thumbnail).toEqual({
+        url: `data:image/png;base64,${buildPngBuffer().toString('base64')}`,
+      });
+    });
+
+    it('rejects an import package whose thumbnail is not a PNG or WebP, whatever basemap.json names it', async () => {
+      const portable = { name: 'Bad Thumb', isCurrent: false, isForPreview: false, thumbnail: { file: 'thumbnail.png' }, layers: [] as unknown[] };
+      const zip = new jsZip();
+      zip.file('basemap.json', JSON.stringify(portable));
+      zip.file('thumbnail.png', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'));
+      const packageBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+
+      const response = await request(app)
+        .post('/basemaps/import/validate')
+        .attach('package', packageBuffer, { filename: 'basemap.zip', contentType: 'application/zip' });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
+    });
+
+    it('exports a basemap and reads the very same package back through import/validate', async () => {
+      const basemapId = await createBasemapWithRasterLayer();
+      const exportResponse = await request(app).get(`/basemaps/${basemapId}/export`).buffer(true).parse(binaryParser);
+
+      expect(exportResponse.status).toBe(httpStatusCodes.OK);
+
+      const importResponse = await request(app)
+        .post('/basemaps/import/validate')
+        .attach('package', exportResponse.body as Buffer, { filename: 'basemap.zip', contentType: 'application/zip' });
+
+      expect(importResponse.status).toBe(httpStatusCodes.OK);
+      expect(importResponse).toSatisfyApiSpec();
+
+      const body = importResponse.body as { thumbnail: Record<string, unknown>; layers: { source: unknown }[] };
+
+      expect(Object.keys(body.thumbnail)).toEqual(['url']);
+      expect(body.thumbnail.url).toMatch(/^data:image\/png;base64,/);
+      expect(body.layers[0]?.source).toMatchObject({
+        type: SourceType.CATALOG_RESOURCE,
+        uniqueness: { productId: KNOWN_PRODUCT_ID, productType: ProductType.ORTHOPHOTO },
+      });
     });
 
     it('returns 404 when exporting an unknown basemap id', async () => {

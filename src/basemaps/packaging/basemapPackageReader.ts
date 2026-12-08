@@ -2,14 +2,14 @@ import jsZip from 'jszip';
 import { Domain } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
 import { ValidationError } from '@common/errors';
-import { sniffImage } from '../thumbnails/imageFormat';
+import { sniffImageMimeType } from '../thumbnails/imageFormat';
 import { findLayerConflicts } from '../models/basemapInvariants';
-import { PROTOCOLS, THUMBNAIL_DIMENSION_PIXELS } from '../models/types';
+import { PROTOCOLS } from '../models/types';
 import type { BasemapLayerInput, ImportPackageThumbnail, PortableBasemap } from '../models/types';
 
 const MAX_ENTRIES = 10;
 const BYTES_PER_KILOBYTE = 1024;
-const MAX_TOTAL_UNCOMPRESSED_MEGABYTES = 10; // generous for a tiny JSON doc + one 128x128 image
+const MAX_TOTAL_UNCOMPRESSED_MEGABYTES = 10; // generous for a tiny JSON doc + one thumbnail image
 const MAX_TOTAL_UNCOMPRESSED_BYTES = MAX_TOTAL_UNCOMPRESSED_MEGABYTES * BYTES_PER_KILOBYTE * BYTES_PER_KILOBYTE;
 const MIN_OPACITY = 0;
 const MAX_OPACITY = 1;
@@ -166,19 +166,14 @@ async function readBasemapPackage(archiveBuffer: Buffer): Promise<IParsedBasemap
     throw new ValidationError('the archive is too large');
   }
 
-  const sniffed = sniffImage(thumbnailBuffer);
-  if (!sniffed) {
+  const mimeType = sniffImageMimeType(thumbnailBuffer);
+  if (mimeType === undefined) {
     throw new ValidationError('the thumbnail file is not a valid PNG or WebP image');
-  }
-  if (sniffed.width !== THUMBNAIL_DIMENSION_PIXELS || sniffed.height !== THUMBNAIL_DIMENSION_PIXELS) {
-    throw new ValidationError(
-      `the thumbnail must be exactly ${THUMBNAIL_DIMENSION_PIXELS}x${THUMBNAIL_DIMENSION_PIXELS} pixels, got ${sniffed.width}x${sniffed.height}`
-    );
   }
 
   return {
     portable: manifestJson,
-    thumbnail: { mimeType: sniffed.mimeType, buffer: thumbnailBuffer, width: sniffed.width, height: sniffed.height },
+    thumbnail: { mimeType, buffer: thumbnailBuffer },
   };
 }
 

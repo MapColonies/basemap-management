@@ -142,7 +142,7 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `uploadLimits.importPackageMaxSizeBytes` | `IMPORT_PACKAGE_MAX_SIZE_BYTES` | `10485760` (10 MiB) | Max import package upload size. |
 | - | `BASEMAP_FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
 | `fallback.storagePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | `/data/basemaps/basemaps.json` | Where [fallback mode](#fallback-mode) persists its local JSON file. Unused in regular mode. |
-| `baseMaps.basemaps` | `BASE_MAPS` (JSON, `{ "basemaps": [...] }`) | `config/default.json`'s 15 dev fixtures (`[]` in `production.json`/`test.json`) | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
+| `baseMaps.basemaps` | `BASE_MAPS` (JSON, `{ "basemaps": [...] }`) | `[]` in `default.json` (and in `production.json`/`test.json`); the 15 sample basemaps live in the git-ignored `config/local-development.json` | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
 
 Example git-ignored `config/local-development.json`:
 
@@ -150,9 +150,12 @@ Example git-ignored `config/local-development.json`:
 {
   "rasterCatalog": { "url": "https://<pycsw-route>/api/raster/v1", "exposureType": "ROUTE" },
   "mapServer": { "url": "https://<mapproxy-route>/api/raster/v1", "exposureType": "ROUTE" },
-  "accessToken": { "attributeName": "token", "injectionType": "queryParam", "tokenValue": "<YOUR_MAPPROXY_TOKEN>" }
+  "accessToken": { "attributeName": "token", "injectionType": "queryParam", "tokenValue": "<YOUR_MAPPROXY_TOKEN>" },
+  "baseMaps": { "basemaps": [] }
 }
 ```
+
+The sample basemap collection used by `npm run start:fallback` lives in that same file, under `baseMaps.basemaps`, and only there: `config/default.json` ships `[]`, so no deployed environment (which runs with `NODE_ENV=production`) can be seeded with sample data by accident. node-config loads `local-development.json` whenever `NODE_ENV` is unset, because its deployment name then defaults to `development`. The file is git-ignored, so a fresh clone has no sample basemaps: copy them from a colleague or generate them with [`migrateBasemaps.js`](#basemap-migration-utility). The tests that assert on that collection skip themselves when it is absent.
 
 The multipart parser limit is `IMPORT_PACKAGE_MAX_SIZE_BYTES` (import is the only multipart route). The import ZIP reader separately caps the archive at 10 entries and 10 MiB uncompressed.
 
@@ -194,7 +197,7 @@ Liveness: `GET /liveness` (served at the root, outside `/basemaps`).
 
 ### Create flow
 
-1. Get a ready thumbnail URL. This service does not accept image uploads: `catalog-web-app-bff` validates the image (128x128 PNG/WebP), uploads it to data-service and passes the resulting URL here.
+1. Get a ready thumbnail URL. This service does not accept image uploads: `catalog-web-app-bff` validates the image (PNG or WebP, within its configured byte limit - any pixel size), uploads it to data-service and passes the resulting URL here.
 
 2. Create the Basemap with that reference as `thumbnail`:
 
@@ -203,7 +206,7 @@ Liveness: `GET /liveness` (served at the root, outside `/basemaps`).
      -H 'content-type: application/json' \
      -d '{
        "name": "Default",
-       "thumbnail": { "url": "https://data-service/pvc/files/basemaps/thumbnails/<uuid>.png", "width": 128, "height": 128 },
+       "thumbnail": { "url": "https://data-service/pvc/files/basemaps/thumbnails/<uuid>.png" },
        "isCurrent": true,
        "isForPreview": false,
        "layers": [
@@ -276,9 +279,9 @@ A catalog layer is resolved only when all of these hold:
 
 ### Export and import
 
-`GET /basemaps/{id}/export` returns a ZIP with `basemap.json` (name, flags, thumbnail file name and size, layers as stored input) and the thumbnail binary. The service downloads the thumbnail from its stored URL, so export fails with `502` if that URL is not retrievable (e.g. an unreachable data-service URL).
+`GET /basemaps/{id}/export` returns a ZIP with `basemap.json` (name, flags, thumbnail file name, layers as stored input) and the thumbnail binary. The packed file name's extension comes from the thumbnail's own bytes - `thumbnail.png` or `thumbnail.webp` - never from the `content-type` header the thumbnail URL responds with. The service downloads the thumbnail from its stored URL, so export fails with `502` if that URL is not retrievable (e.g. an unreachable data-service URL).
 
-`POST /basemaps/import/validate` reads such a ZIP and returns a review: each layer resolved like a normal read with `status` `RESOLVED` or `UNRESOLVED`, the thumbnail as base64, and `currentRoleConflict` / `previewRoleConflict` naming the Basemap that currently owns a role the package wants. The review is a draft; to import, the client posts the Basemap through the normal create endpoint. A malformed ZIP, unsafe entry names, a missing or non-128x128 thumbnail, or invalid `basemap.json` return `400`.
+`POST /basemaps/import/validate` reads such a ZIP and returns a review: each layer resolved like a normal read with `status` `RESOLVED` or `UNRESOLVED`, the thumbnail as base64, and `currentRoleConflict` / `previewRoleConflict` naming the Basemap that currently owns a role the package wants. The review is a draft; to import, the client posts the Basemap through the normal create endpoint. A malformed ZIP, unsafe entry names, a missing thumbnail, a thumbnail that is not a PNG or WebP, or invalid `basemap.json` return `400`. Thumbnails may be of any pixel size; packages written before the manifest dropped `thumbnail.width`/`thumbnail.height` still import, the obsolete keys being ignored.
 
 ## Data models
 
@@ -287,7 +290,7 @@ Types live in [src/basemaps/models/types.ts](src/basemaps/models/types.ts) and [
 ```ts
 interface Basemap {                     // API output
   id: string; name: string;
-  thumbnail: { url: string; width: 128; height: 128 };
+  thumbnail: { url: string };
   isCurrent: boolean; isForPreview: boolean;
   layers: BasemapLayerOutput[];
 }

@@ -12,6 +12,7 @@ import {
 } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { ProductType } from '@map-colonies/types';
+import type { ImageMimeType } from '../thumbnails/imageFormat';
 import type { LayerRasterRecord } from './catalogTypes.ts';
 
 export {
@@ -29,8 +30,6 @@ export type {
   RasterUniqueness,
 };
 
-export const THUMBNAIL_DIMENSION_PIXELS = 128;
-
 export const RASTER_PRODUCT_TYPES: readonly string[] = [
   ProductType.ORTHOPHOTO,
   ProductType.ORTHOPHOTO_HISTORY,
@@ -47,23 +46,11 @@ export type BasemapLayerSourceOutput = SharedBasemapLayerSourceOutput<LayerRaste
 export type BasemapLayerOutput = SharedBasemapLayerOutput<LayerRasterRecord, CapabilityWMTS>;
 export type Basemap = SharedBasemap<LayerRasterRecord, CapabilityWMTS>;
 
-export interface PortableBasemapThumbnail {
-  file: string;
-  width: number;
-  height: number;
-}
-
-export interface PortableBasemap {
-  name: string;
-  isCurrent: boolean;
-  isForPreview: boolean;
-  thumbnail: PortableBasemapThumbnail;
-  layers: BasemapLayerInput[];
-}
+export type PortableBasemap = Omit<BasemapWriteInput, 'thumbnail'> & {
+  thumbnail: { file: string };
+};
 
 export interface ImportPackageThumbnail {
-  mimeType: 'image/png' | 'image/webp';
+  mimeType: ImageMimeType;
   buffer: Buffer;
-  width: number;
-  height: number;
 }

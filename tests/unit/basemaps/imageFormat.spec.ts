@@ -1,135 +1,83 @@
 import { describe, it, expect } from 'vitest';
-import { sniffImage } from '@src/basemaps/thumbnails/imageFormat';
+import { sniffImageMimeType } from '@src/basemaps/thumbnails/imageFormat';
+import { buildPngBuffer, buildWebpVp8Buffer, buildWebpVp8lBuffer, buildWebpVp8xBuffer } from '@tests/helpers/imageBuffers';
 
-const DIMENSION = 128;
-
-/** Builds a buffer with just enough of a real PNG header for our sniffer (signature + IHDR's width/height) - pixel data/CRC are irrelevant to it. */
-function buildPngHeader(width: number, height: number): Buffer {
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const chunkLength = Buffer.alloc(4);
-  chunkLength.writeUInt32BE(13); // IHDR's fixed data length
-  const chunkType = Buffer.from('IHDR', 'ascii');
-  const widthBuf = Buffer.alloc(4);
-  widthBuf.writeUInt32BE(width);
-  const heightBuf = Buffer.alloc(4);
-  heightBuf.writeUInt32BE(height);
-  const rest = Buffer.alloc(5 + 4); // bit depth/color type/compression/filter/interlace + a (fake) CRC
-  return Buffer.concat([signature, chunkLength, chunkType, widthBuf, heightBuf, rest]);
-}
-
-/** Builds a minimal, valid-enough WebP/VP8X header for our sniffer. */
-function buildWebpVp8xHeader(width: number, height: number): Buffer {
-  const riff = Buffer.from('RIFF', 'ascii');
-  const fileSize = Buffer.alloc(4);
-  const webp = Buffer.from('WEBP', 'ascii');
-  const vp8x = Buffer.from('VP8X', 'ascii');
-  const chunkSize = Buffer.alloc(4);
-  const flags = Buffer.from([0x00]);
-  const reserved = Buffer.from([0x00, 0x00, 0x00]);
-  const widthMinusOne = Buffer.alloc(3);
-  widthMinusOne.writeUIntLE(width - 1, 0, 3);
-  const heightMinusOne = Buffer.alloc(3);
-  heightMinusOne.writeUIntLE(height - 1, 0, 3);
-  return Buffer.concat([riff, fileSize, webp, vp8x, chunkSize, flags, reserved, widthMinusOne, heightMinusOne]);
-}
-
-/** Builds a minimal WebP/VP8L (lossless) header: 1-byte signature + packed 14-bit width-1/height-1. */
-function buildWebpVp8lHeader(width: number, height: number): Buffer {
-  const riff = Buffer.from('RIFF', 'ascii');
-  const fileSize = Buffer.alloc(4);
-  const webp = Buffer.from('WEBP', 'ascii');
-  const vp8l = Buffer.from('VP8L', 'ascii');
-  const chunkSize = Buffer.alloc(4);
-  const signatureByte = Buffer.from([0x2f]);
-  const widthBits = 14;
-  const packed = (width - 1) | ((height - 1) << widthBits);
-  const packedBuf = Buffer.alloc(4);
-  packedBuf.writeUInt32LE(packed >>> 0);
-  return Buffer.concat([riff, fileSize, webp, vp8l, chunkSize, signatureByte, packedBuf]);
-}
-
-/** Builds a minimal WebP/VP8 (lossy) header: 3-byte frame tag + start code + packed 14-bit width/height. */
-function buildWebpVp8Header(width: number, height: number): Buffer {
-  const riff = Buffer.from('RIFF', 'ascii');
-  const fileSize = Buffer.alloc(4);
-  const webp = Buffer.from('WEBP', 'ascii');
-  const vp8 = Buffer.from('VP8 ', 'ascii');
-  const chunkSize = Buffer.alloc(4);
-  const frameTag = Buffer.alloc(3);
-  const startCode = Buffer.from([0x9d, 0x01, 0x2a]);
-  const widthBuf = Buffer.alloc(2);
-  widthBuf.writeUInt16LE(width);
-  const heightBuf = Buffer.alloc(2);
-  heightBuf.writeUInt16LE(height);
-  return Buffer.concat([riff, fileSize, webp, vp8, chunkSize, frameTag, startCode, widthBuf, heightBuf]);
-}
-
-describe('sniffImage', () => {
-  it('recognizes a valid PNG and reports its declared dimensions', () => {
-    const sniffed = sniffImage(buildPngHeader(DIMENSION, DIMENSION));
-
-    expect(sniffed).toEqual({ mimeType: 'image/png', width: DIMENSION, height: DIMENSION });
+describe('sniffImageMimeType', () => {
+  it('recognizes a valid PNG', () => {
+    expect(sniffImageMimeType(buildPngBuffer())).toBe('image/png');
   });
 
-  it('recognizes a valid WebP (VP8X) and reports its declared dimensions', () => {
-    const sniffed = sniffImage(buildWebpVp8xHeader(DIMENSION, DIMENSION));
-
-    expect(sniffed).toEqual({ mimeType: 'image/webp', width: DIMENSION, height: DIMENSION });
+  it('recognizes a valid WebP (VP8X extended)', () => {
+    expect(sniffImageMimeType(buildWebpVp8xBuffer())).toBe('image/webp');
   });
 
-  it('reports non-128x128 PNG dimensions rather than rejecting outright - callers enforce the size policy', () => {
-    const otherSize = 256;
-    const sniffed = sniffImage(buildPngHeader(otherSize, otherSize));
+  it('recognizes a valid WebP (VP8L lossless)', () => {
+    expect(sniffImageMimeType(buildWebpVp8lBuffer())).toBe('image/webp');
+  });
 
-    expect(sniffed).toEqual({ mimeType: 'image/png', width: otherSize, height: otherSize });
+  it('recognizes a valid WebP (VP8 lossy)', () => {
+    expect(sniffImageMimeType(buildWebpVp8Buffer())).toBe('image/webp');
+  });
+
+  it.each([
+    { label: 'a large square image', width: 4096, height: 4096 },
+    { label: 'a wide non-square image', width: 1024, height: 64 },
+    { label: 'a tall non-square image', width: 64, height: 1024 },
+    { label: 'a one-pixel image', width: 1, height: 1 },
+  ])('recognizes $label - the format is sniffed without regard to dimensions (PNG)', ({ width, height }) => {
+    expect(sniffImageMimeType(buildPngBuffer(width, height))).toBe('image/png');
+  });
+
+  it.each([
+    { label: 'a large square image', width: 4096, height: 4096 },
+    { label: 'a wide non-square image', width: 1024, height: 64 },
+  ])('recognizes $label - the format is sniffed without regard to dimensions (WebP)', ({ width, height }) => {
+    expect(sniffImageMimeType(buildWebpVp8xBuffer(width, height))).toBe('image/webp');
   });
 
   it('returns undefined for a buffer that is neither PNG nor WebP', () => {
-    expect(sniffImage(Buffer.from('not an image, just some bytes that happen to be long enough'))).toBeUndefined();
+    expect(sniffImageMimeType(Buffer.from('not an image, just some bytes that happen to be long enough'))).toBeUndefined();
   });
 
-  it('returns undefined for a truncated/too-short buffer', () => {
-    expect(sniffImage(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBeUndefined();
+  it('returns undefined for a JPEG, which is not a supported thumbnail format', () => {
+    const jpegSoiAndApp0 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01]);
+
+    expect(sniffImageMimeType(jpegSoiAndApp0)).toBeUndefined();
   });
 
-  it('returns undefined for an unsupported WebP chunk (e.g. an animated-only ANIM container without VP8X/VP8/VP8L)', () => {
-    const riff = Buffer.from('RIFF', 'ascii');
-    const fileSize = Buffer.alloc(4);
-    const webp = Buffer.from('WEBP', 'ascii');
-    const unknownChunk = Buffer.from('ANIM', 'ascii');
-    const rest = Buffer.alloc(16);
+  it('returns undefined for an SVG, which is text that a browser would otherwise execute', () => {
+    expect(sniffImageMimeType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeUndefined();
+  });
 
-    expect(sniffImage(Buffer.concat([riff, fileSize, webp, unknownChunk, rest]))).toBeUndefined();
+  it('returns undefined for a truncated PNG signature', () => {
+    expect(sniffImageMimeType(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBeUndefined();
+  });
+
+  it('returns undefined for an empty buffer', () => {
+    expect(sniffImageMimeType(Buffer.alloc(0))).toBeUndefined();
+  });
+
+  it('returns undefined for a RIFF/WEBP container whose first chunk is not a VP8 bitstream', () => {
+    const riffWebpWithAnimChunk = Buffer.concat([
+      Buffer.from('RIFF', 'ascii'),
+      Buffer.alloc(4),
+      Buffer.from('WEBP', 'ascii'),
+      Buffer.from('ANIM', 'ascii'),
+      Buffer.alloc(16),
+    ]);
+
+    expect(sniffImageMimeType(riffWebpWithAnimChunk)).toBeUndefined();
   });
 
   it('returns undefined for a RIFF container that is not a WEBP (e.g. a WAV file)', () => {
-    const riff = Buffer.from('RIFF', 'ascii');
-    const fileSize = Buffer.alloc(4);
-    const wave = Buffer.from('WAVE', 'ascii');
-    const rest = Buffer.alloc(16);
+    const riffWave = Buffer.concat([Buffer.from('RIFF', 'ascii'), Buffer.alloc(4), Buffer.from('WAVE', 'ascii'), Buffer.alloc(16)]);
 
-    expect(sniffImage(Buffer.concat([riff, fileSize, wave, rest]))).toBeUndefined();
+    expect(sniffImageMimeType(riffWave)).toBeUndefined();
   });
 
-  it('returns undefined for a VP8X chunk that is too short to contain its canvas-size fields', () => {
-    const riff = Buffer.from('RIFF', 'ascii');
-    const fileSize = Buffer.alloc(4);
-    const webp = Buffer.from('WEBP', 'ascii');
-    const vp8x = Buffer.from('VP8X', 'ascii');
-    const truncatedChunk = Buffer.alloc(2);
+  it('returns undefined for a RIFF/WEBP header truncated before its first chunk FourCC', () => {
+    const truncated = Buffer.concat([Buffer.from('RIFF', 'ascii'), Buffer.alloc(4), Buffer.from('WEBP', 'ascii'), Buffer.from('VP', 'ascii')]);
 
-    expect(sniffImage(Buffer.concat([riff, fileSize, webp, vp8x, truncatedChunk]))).toBeUndefined();
-  });
-
-  it('recognizes a valid WebP (VP8L lossless) and reports its declared dimensions', () => {
-    const sniffed = sniffImage(buildWebpVp8lHeader(DIMENSION, DIMENSION));
-
-    expect(sniffed).toEqual({ mimeType: 'image/webp', width: DIMENSION, height: DIMENSION });
-  });
-
-  it('recognizes a valid WebP (VP8 lossy) and reports its declared dimensions', () => {
-    const sniffed = sniffImage(buildWebpVp8Header(DIMENSION, DIMENSION));
-
-    expect(sniffed).toEqual({ mimeType: 'image/webp', width: DIMENSION, height: DIMENSION });
+    expect(sniffImageMimeType(truncated)).toBeUndefined();
   });
 });
