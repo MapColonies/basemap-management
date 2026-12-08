@@ -20,6 +20,14 @@
  * A basemap whose baseRasterLayers is empty (or missing) is omitted from the output entirely and
  * logged (with its id and title) instead of being migrated as a basemap with zero layers.
  *
+ * The migrated basemap does NOT keep its legacy id: ids are derived from the migrated layers with
+ * `generateBasemapId` from @map-colonies/app-shared/node, exactly as basemap-management derives them
+ * when a basemap is created through the API, so a migrated basemap and an equivalent newly created
+ * one get the same id. Two legacy basemaps that use the same set of layer sources therefore derive
+ * the SAME id; since the collection requires unique ids, the first one is kept, every later one is
+ * reported by name and legacy id and dropped from the output, and the migration exits with code 1.
+ * Legacy ids are still used in all log messages, so the output can be traced back to the input.
+ *
  * Malformed legacy entries are logged and skipped instead of crashing the migration: a `maps[N]` or
  * `baseRasterLayers[N]` entry that isn't an object (null, a primitive or an array) is skipped, a non-array
  * baseRasterLayers is treated as empty, and non-object layer `options` are ignored. A basemap left with no
@@ -39,6 +47,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { SourceType, PersistedBasemapSchema, BASEMAP_SUPPORTED_PROTOCOLS } = require('@map-colonies/app-shared');
+const { generateBasemapId } = require('@map-colonies/app-shared/node');
 const { Domain } = require('@map-colonies/types');
 
 const PROTOCOLS = new Set(BASEMAP_SUPPORTED_PROTOCOLS);
@@ -226,24 +235,49 @@ function getLayerEntries(oldBasemap, warnings) {
 }
 
 function migrateBasemap({ oldBasemap, layerEntries }, options, warnings) {
+  const layers = layerEntries.map(({ oldLayer, location }) => migrateLayer(oldLayer, location, options, warnings));
   return {
-    id: oldBasemap.id,
-    name: oldBasemap.title,
-    isCurrent: oldBasemap.isCurrent ?? false,
-    isForPreview: false,
-    thumbnail: { url: oldBasemap.thumbnail },
-    layers: layerEntries.map(({ oldLayer, location }) => migrateLayer(oldLayer, location, options, warnings)),
+    legacyId: oldBasemap.id,
+    title: oldBasemap.title,
+    basemap: {
+      id: generateBasemapId(layers),
+      name: oldBasemap.title,
+      isCurrent: oldBasemap.isCurrent ?? false,
+      isForPreview: false,
+      thumbnail: { url: oldBasemap.thumbnail },
+      layers,
+    },
   };
 }
 
 /** Mirrors `applyDefaultRoles`: only the last basemap with isCurrent=true keeps it. */
-function dedupeCurrentOwner(basemaps, warnings) {
-  const currentOwners = basemaps.filter((basemap) => basemap.isCurrent);
+function dedupeCurrentOwner(entries, warnings) {
+  const currentOwners = entries.filter((entry) => entry.basemap.isCurrent);
   if (currentOwners.length > 1) {
-    warnings.push(`${currentOwners.length} basemaps had isCurrent=true (${currentOwners.map((b) => b.id).join(', ')}) - keeping only the last one`);
+    warnings.push(
+      `${currentOwners.length} basemaps had isCurrent=true (${currentOwners.map((entry) => entry.legacyId).join(', ')}) - keeping only the last one`
+    );
   }
-  const lastCurrentId = currentOwners.at(-1)?.id;
-  return basemaps.map((basemap) => (basemap.isCurrent && basemap.id !== lastCurrentId ? { ...basemap, isCurrent: false } : basemap));
+  const lastCurrent = currentOwners.at(-1);
+  return entries.map((entry) =>
+    entry.basemap.isCurrent && entry !== lastCurrent ? { ...entry, basemap: { ...entry.basemap, isCurrent: false } } : entry
+  );
+}
+
+function splitDuplicateIds(entries) {
+  const kept = [];
+  const duplicates = [];
+  const byId = new Map();
+  for (const entry of entries) {
+    const original = byId.get(entry.basemap.id);
+    if (original === undefined) {
+      byId.set(entry.basemap.id, entry);
+      kept.push(entry);
+    } else {
+      duplicates.push({ entry, original });
+    }
+  }
+  return { kept, duplicates };
 }
 
 function failWithUsage(message) {
@@ -298,16 +332,18 @@ function main() {
   let migrated = migratableBasemaps.map((oldBasemap) => migrateBasemap(oldBasemap, { resolveWmtsAsExternal }, warnings));
   migrated = dedupeCurrentOwner(migrated, warnings);
 
-  const valid = [];
+  const parsed = [];
   const failed = [];
-  for (const basemap of migrated) {
-    const result = PersistedBasemapSchema.safeParse(basemap);
+  for (const entry of migrated) {
+    const result = PersistedBasemapSchema.safeParse(entry.basemap);
     if (result.success) {
-      valid.push(result.data);
+      parsed.push({ ...entry, basemap: result.data });
     } else {
-      failed.push({ id: basemap.id, name: basemap.name, issues: result.error.issues });
+      failed.push({ legacyId: entry.legacyId, name: entry.title, issues: result.error.issues });
     }
   }
+  const { kept, duplicates } = splitDuplicateIds(parsed);
+  const valid = kept.map((entry) => entry.basemap);
 
   fs.writeFileSync(path.resolve(output), JSON.stringify({ basemaps: valid }, null, 2));
 
@@ -318,16 +354,22 @@ function main() {
     console.warn(`warning: ${warning}`);
   }
   for (const failure of failed) {
-    console.error(`error: basemap "${failure.name}" (${failure.id}) failed schema validation and was dropped from the output:`);
+    console.error(`error: basemap "${failure.name}" (${failure.legacyId}) failed schema validation and was dropped from the output:`);
     for (const issue of failure.issues) {
       console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
     }
   }
+  for (const { entry, original } of duplicates) {
+    console.error(
+      `error: basemap "${entry.title}" (${entry.legacyId}) has the same set of layer sources as basemap "${original.title}" (${original.legacyId}), so both derive the id "${entry.basemap.id}" - kept "${original.title}" and dropped "${entry.title}" from the output`
+    );
+  }
+  const duplicatesClause = duplicates.length > 0 ? `, ${duplicates.length} dropped as duplicate ids` : '';
   console.log(
-    `migrated ${valid.length}/${oldBasemaps.length} basemaps (${emptyBasemaps.length} omitted for having no baseRasterLayers, resolveWmtsAsExternal=${resolveWmtsAsExternal}) -> ${output}`
+    `migrated ${valid.length}/${oldBasemaps.length} basemaps (${emptyBasemaps.length} omitted for having no baseRasterLayers${duplicatesClause}, resolveWmtsAsExternal=${resolveWmtsAsExternal}) -> ${output}`
   );
 
-  if (failed.length > 0) {
+  if (failed.length > 0 || duplicates.length > 0) {
     process.exitCode = 1;
   }
 }

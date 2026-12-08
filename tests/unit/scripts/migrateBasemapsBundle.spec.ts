@@ -179,7 +179,8 @@ describe('standalone migration bundle', () => {
       expect(bundle.status).toBe(0);
       expect(bundle.stderr).toContain('warning: maps[0] is null, not a basemap object - skipped');
       expect(bundle.stderr).toContain('baseRasterLayers[0] is null, not a layer object - skipped');
-      expect(parseOutput(bundle).map((basemap) => basemap.id)).toEqual(['bm-wmts-and-xyz']);
+      expect(parseOutput(bundle).map((basemap) => basemap.name)).toEqual(['WMTS and XYZ']);
+      expect(parseOutput(bundle).map((basemap) => basemap.id)).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/) as unknown as string]);
     });
 
     it('should reject a malformed input document the same way', () => {
@@ -253,9 +254,9 @@ describe('standalone migration bundle', () => {
 
     it('should omit empty basemaps, drop invalid ones with their validation issues, and exit with 1', () => {
       const result = run(bundlePath, ['-i', INPUT, '-o', OUTPUT]);
-      const ids = parseOutput(result).map((basemap) => basemap.id);
+      const names = parseOutput(result).map((basemap) => basemap.name);
 
-      expect(ids).toEqual(['bm-wmts-and-xyz', 'bm-unknown-protocol']);
+      expect(names).toEqual(['WMTS and XYZ', 'Unknown protocol']);
       expect(result.stderr).toContain('warning: basemap "Empty layers" (bm-empty) has no baseRasterLayers - omitted from output');
       expect(result.stderr).toContain('warning: basemap "Missing layers" (bm-missing-layers) has no baseRasterLayers - omitted from output');
       expect(result.stderr).toContain(

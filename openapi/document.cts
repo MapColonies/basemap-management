@@ -139,12 +139,17 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
   const errorRef = { $ref: `#/components/schemas/${ERROR_COMPONENT}` };
   registry.registerComponent('responses', 'badRequest', { description: 'Bad Request', content: { 'application/json': { schema: errorRef } } });
   registry.registerComponent('responses', 'notFound', { description: 'Not Found', content: { 'application/json': { schema: errorRef } } });
+  registry.registerComponent('responses', 'conflict', {
+    description: "Conflict - a Basemap with the same id already exists (ids are derived from the Basemap's layer sources)",
+    content: { 'application/json': { schema: errorRef } },
+  });
   registry.registerComponent('responses', 'badGateway', {
     description: 'Bad Gateway - a dependency (e.g. the Raster Catalog) could not be reached',
     content: { 'application/json': { schema: errorRef } },
   });
   const badRequest = { $ref: '#/components/responses/badRequest' };
   const notFound = { $ref: '#/components/responses/notFound' };
+  const conflict = { $ref: '#/components/responses/conflict' };
   const badGateway = { $ref: '#/components/responses/badGateway' };
 
   const basemapId = registry.registerParameter('basemapId', z.string().openapi({ param: { name: 'basemapId', in: 'path' } }));
@@ -166,9 +171,9 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
       operationId: 'createBasemap',
       tags,
       summary:
-        'Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.',
+        "Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there. The id is not supplied by the caller: it is derived deterministically from the set of the Basemap's layer sources (catalog resources by productId + productType, external layers by url), so creating a Basemap whose layer sources match an existing one is rejected with 409.",
       request: { body: { required: true, ...json(schemas.writeInput) } },
-      responses: { 201: { description: 'Created', ...json(schemas.basemap) }, 400: badRequest, 502: badGateway },
+      responses: { 201: { description: 'Created', ...json(schemas.basemap) }, 400: badRequest, 409: conflict, 502: badGateway },
     },
     {
       method: 'post',
