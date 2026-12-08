@@ -4,12 +4,12 @@ import { SERVICES } from '@common/constants';
 import { NotFoundError, UpstreamServiceError } from '@common/errors';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
-import { sniffImage } from '../thumbnails/imageFormat';
+import { sniffImageMimeType, type ImageMimeType } from '../thumbnails/imageFormat';
 import { BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
 import type { Basemap, BasemapLayerInput, BasemapLayerOutput, PortableBasemap } from './types';
 
-const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
+const EXTENSION_BY_MIME_TYPE: Record<ImageMimeType, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
@@ -38,11 +38,9 @@ export class BasemapImportExportManager {
       throw new UpstreamServiceError(`failed to retrieve the thumbnail for basemap "${basemapId}": HTTP ${thumbnailResponse.status}`);
     }
     const thumbnailBuffer = Buffer.from(await thumbnailResponse.arrayBuffer());
-    const contentType = thumbnailResponse.headers.get('content-type') ?? '';
-    const extension = EXTENSION_BY_MIME_TYPE[contentType] ?? 'bin';
 
-    const sniffed = sniffImage(thumbnailBuffer);
-    if (!sniffed) {
+    const mimeType = sniffImageMimeType(thumbnailBuffer);
+    if (mimeType === undefined) {
       throw new UpstreamServiceError(`the thumbnail for basemap "${basemapId}" is not a valid PNG or WebP image`);
     }
 
@@ -50,7 +48,7 @@ export class BasemapImportExportManager {
       name: basemap.name,
       isCurrent: basemap.isCurrent,
       isForPreview: basemap.isForPreview,
-      thumbnail: { file: `thumbnail.${extension}`, width: sniffed.width, height: sniffed.height },
+      thumbnail: { file: `thumbnail.${EXTENSION_BY_MIME_TYPE[mimeType]}` },
       layers: basemap.layers,
     };
 

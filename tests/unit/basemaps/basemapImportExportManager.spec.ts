@@ -10,9 +10,10 @@ import { writeBasemapPackage } from '@src/basemaps/packaging/basemapPackageWrite
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
 import type { IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import type { IMapServerCapabilitiesClient } from '@src/clients/mapServer/mapServerCapabilitiesClient';
+import { readBasemapPackage } from '@src/basemaps/packaging/basemapPackageReader';
+import { buildPngBuffer, buildWebpVp8xBuffer } from '@tests/helpers/imageBuffers';
 import type { Basemap } from '@src/basemaps/models/types';
 
-const DIMENSION = 128;
 const KNOWN_PRODUCT_ID = '12345';
 const WMTS_LINK_NAME = '12345-Orthophoto';
 const KNOWN_UNIQUENESS = { productId: KNOWN_PRODUCT_ID, productType: ProductType.ORTHOPHOTO };
@@ -26,16 +27,11 @@ const RESOLVED_LAYER = {
 };
 const CAPABILITY = { id: WMTS_LINK_NAME, format: ['image/jpeg'], style: [{ value: 'default', isDefault: 'true' }], tileMatrixSet: [], url: [] };
 
-function buildPngBuffer(): Buffer {
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const chunkLength = Buffer.alloc(4);
-  chunkLength.writeUInt32BE(13);
-  const chunkType = Buffer.from('IHDR', 'ascii');
-  const width = Buffer.alloc(4);
-  width.writeUInt32BE(DIMENSION);
-  const height = Buffer.alloc(4);
-  height.writeUInt32BE(DIMENSION);
-  return Buffer.concat([signature, chunkLength, chunkType, width, height, Buffer.alloc(9)]);
+async function readExportedPackage(zipBuffer: Buffer): Promise<{ manifest: Record<string, unknown>; entryNames: string[] }> {
+  const jsZip = (await import('jszip')).default;
+  const zip = await jsZip.loadAsync(zipBuffer);
+  const manifest = JSON.parse(await zip.file('basemap.json')!.async('string')) as Record<string, unknown>;
+  return { manifest, entryNames: Object.keys(zip.files) };
 }
 
 describe('BasemapImportExportManager', () => {
@@ -119,6 +115,136 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
+    it.each([
+      ['a matching content-type header', { 'content-type': 'image/png' }],
+      ['no content-type header at all', {}],
+      ['a wrong content-type header', { 'content-type': 'application/octet-stream' }],
+      ['a mismatched image content-type header', { 'content-type': 'image/webp' }],
+      ['a content-type header carrying extra parameters', { 'content-type': 'image/png; charset=binary' }],
+      ['a content-type header with unusual casing', { 'content-type': 'IMAGE/PNG' }],
+    ])('names the packed PNG thumbnail from its bytes when the response has %s', async (_label, headers) => {
+      const thumbnail = buildPngBuffer();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(thumbnail, { status: 200, headers })))
+      );
+
+      const { manifest, entryNames } = await readExportedPackage(await manager.exportBasemap(existingBasemap.id));
+
+      expect(manifest.thumbnail).toEqual({ file: 'thumbnail.png' });
+      expect(entryNames).toContain('thumbnail.png');
+
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['no content-type header at all', {}],
+      ['a content-type header claiming PNG', { 'content-type': 'image/png' }],
+    ])('names the packed WebP thumbnail from its bytes when the response has %s', async (_label, headers) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(buildWebpVp8xBuffer(), { status: 200, headers })))
+      );
+
+      const { manifest, entryNames } = await readExportedPackage(await manager.exportBasemap(existingBasemap.id));
+
+      expect(manifest.thumbnail).toEqual({ file: 'thumbnail.webp' });
+      expect(entryNames).toContain('thumbnail.webp');
+
+      vi.unstubAllGlobals();
+    });
+
+    it('writes no thumbnail width/height into the manifest', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(buildPngBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
+      );
+
+      const { manifest } = await readExportedPackage(await manager.exportBasemap(existingBasemap.id));
+
+      expect(manifest.thumbnail).not.toHaveProperty('width');
+      expect(manifest.thumbnail).not.toHaveProperty('height');
+
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['a non-square thumbnail', buildPngBuffer(512, 128)],
+      ['a thumbnail much larger than the old fixed size', buildPngBuffer(2048, 2048)],
+    ])('exports %s - the fixed pixel size is no longer enforced', async (_label, thumbnail) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(thumbnail, { status: 200, headers: { 'content-type': 'image/png' } })))
+      );
+
+      const { manifest } = await readExportedPackage(await manager.exportBasemap(existingBasemap.id));
+
+      expect(manifest.thumbnail).toEqual({ file: 'thumbnail.png' });
+
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['bytes that are not an image at all', Buffer.from('definitely not an image, but long enough to look like one')],
+      ['an SVG document', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')],
+    ])('throws UpstreamServiceError when the fetched thumbnail is %s, whatever the content-type claims', async (_label, body) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'image/png' } })))
+      );
+
+      await expect(manager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({
+        statusCode: 502,
+        message: expect.stringMatching(/not a valid PNG or WebP image/) as unknown,
+      });
+
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['PNG', buildPngBuffer(300, 200), 'thumbnail.png', 'image/png'],
+      ['WebP', buildWebpVp8xBuffer(300, 200), 'thumbnail.webp', 'image/webp'],
+    ])('exports a %s basemap into a package this service can read back', async (_label, thumbnail, expectedFile, expectedMimeType) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(thumbnail, { status: 200 })))
+      );
+
+      const zipBuffer = await manager.exportBasemap(existingBasemap.id);
+      const reparsed = await readBasemapPackage(zipBuffer);
+
+      expect(reparsed.portable.thumbnail).toEqual({ file: expectedFile });
+      expect(reparsed.portable.name).toBe(existingBasemap.name);
+      expect(reparsed.portable.layers).toEqual([
+        {
+          id: 'layer-1',
+          order: 0,
+          opacity: 1,
+          source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness: KNOWN_UNIQUENESS },
+        },
+      ]);
+      expect(reparsed.thumbnail).toEqual({ mimeType: expectedMimeType, buffer: thumbnail });
+
+      vi.unstubAllGlobals();
+    });
+
+    it('round-trips an exported package back through validateImport, producing a correctly typed thumbnail data URL', async () => {
+      const thumbnail = buildWebpVp8xBuffer(64, 200);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(thumbnail, { status: 200 })))
+      );
+
+      const zipBuffer = await manager.exportBasemap(existingBasemap.id);
+      const review = await manager.validateImport(zipBuffer);
+
+      expect(review.name).toBe(existingBasemap.name);
+      expect(review.thumbnail).toEqual({ url: `data:image/webp;base64,${thumbnail.toString('base64')}` });
+      expect(review.layers).toEqual(existingBasemap.layers);
+
+      vi.unstubAllGlobals();
+    });
+
     it('throws NotFoundError for an unknown basemap id', async () => {
       await expect(manager.exportBasemap('missing-id')).rejects.toMatchObject({ statusCode: 404 });
     });
@@ -152,7 +278,7 @@ describe('BasemapImportExportManager', () => {
         name: 'Imported Basemap',
         isCurrent: false,
         isForPreview: false,
-        thumbnail: { file: 'thumbnail.png', width: DIMENSION, height: DIMENSION },
+        thumbnail: { file: 'thumbnail.png' },
         layers: [
           {
             id: 'l1',
@@ -191,7 +317,7 @@ describe('BasemapImportExportManager', () => {
         name: 'Imported Basemap',
         isCurrent: false,
         isForPreview: false,
-        thumbnail: { file: 'thumbnail.png', width: DIMENSION, height: DIMENSION },
+        thumbnail: { file: 'thumbnail.png' },
         layers: [
           {
             id: 'l1',
@@ -233,7 +359,7 @@ describe('BasemapImportExportManager', () => {
         name: 'Imported Basemap',
         isCurrent: false,
         isForPreview: false,
-        thumbnail: { file: 'thumbnail.png', width: DIMENSION, height: DIMENSION },
+        thumbnail: { file: 'thumbnail.png' },
         layers: [
           {
             id: 'l1',

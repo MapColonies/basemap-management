@@ -10,7 +10,15 @@ import { findCollectionConflicts, findLayerConflicts } from './basemapInvariants
 import { validateBasemapWriteInput } from './basemapValidation';
 import { splitPersistedBasemaps } from './persistedBasemapValidation';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
-import { Status, type Basemap, type BasemapLayerInput, type BasemapLayerOutput, type BasemapWriteInput, type PersistedBasemap } from './types';
+import {
+  Status,
+  type Basemap,
+  type BasemapLayerInput,
+  type BasemapLayerOutput,
+  type BasemapWriteInput,
+  type PersistedBasemap,
+  type RasterUniqueness,
+} from './types';
 
 @injectable()
 class BasemapsManager {
@@ -121,8 +129,8 @@ class BasemapsManager {
     const unresolved = resolvedLayers.filter((layer) => layer.source.status === Status.UNRESOLVED);
     if (unresolved.length > 0) {
       const descriptions = unresolved.map((layer) => {
-        const { uniqueness } = layer.source as { uniqueness: { productId?: string; productType?: string } };
-        return `layer "${layer.id}" (productId "${String(uniqueness.productId)}", productType "${String(uniqueness.productType)}")`;
+        const { uniqueness } = layer.source as { uniqueness: RasterUniqueness };
+        return `layer "${layer.id}" (productId "${uniqueness.productId}", productType "${uniqueness.productType}")`;
       });
       throw new ValidationError(`the following catalog resource layers do not exist in the raster catalog: ${descriptions.join('; ')}`);
     }

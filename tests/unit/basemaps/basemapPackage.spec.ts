@@ -5,28 +5,14 @@ import { SourceType } from '@map-colonies/app-shared';
 import { writeBasemapPackage } from '@src/basemaps/packaging/basemapPackageWriter';
 import { readBasemapPackage } from '@src/basemaps/packaging/basemapPackageReader';
 import type { PortableBasemap } from '@src/basemaps/models/types';
-
-const DIMENSION = 128;
-
-function buildPngBuffer(): Buffer {
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const chunkLength = Buffer.alloc(4);
-  chunkLength.writeUInt32BE(13);
-  const chunkType = Buffer.from('IHDR', 'ascii');
-  const width = Buffer.alloc(4);
-  width.writeUInt32BE(DIMENSION);
-  const height = Buffer.alloc(4);
-  height.writeUInt32BE(DIMENSION);
-  const rest = Buffer.alloc(9);
-  return Buffer.concat([signature, chunkLength, chunkType, width, height, rest]);
-}
+import { buildPngBuffer, buildWebpVp8xBuffer } from '@tests/helpers/imageBuffers';
 
 function buildPortable(overrides: Partial<PortableBasemap> = {}): PortableBasemap {
   return {
     name: 'Satellite Europe',
     isCurrent: true,
     isForPreview: false,
-    thumbnail: { file: 'thumbnail.png', width: DIMENSION, height: DIMENSION },
+    thumbnail: { file: 'thumbnail.png' },
     layers: [
       {
         id: 'layer-1',
@@ -61,8 +47,18 @@ describe('basemap package write/read round-trip', () => {
     expect(parsed.portable).toEqual(portable);
     expect(parsed.thumbnail.buffer).toEqual(pngBuffer);
     expect(parsed.thumbnail.mimeType).toBe('image/png');
-    expect(parsed.thumbnail.width).toBe(DIMENSION);
-    expect(parsed.thumbnail.height).toBe(DIMENSION);
+    expect(parsed.thumbnail).not.toHaveProperty('width');
+    expect(parsed.thumbnail).not.toHaveProperty('height');
+  });
+
+  it('round-trips a WebP thumbnail, sniffing its format from the packed bytes', async () => {
+    const portable = buildPortable({ thumbnail: { file: 'thumbnail.webp' } });
+    const webpBuffer = buildWebpVp8xBuffer();
+
+    const parsed = await readBasemapPackage(await writeBasemapPackage(portable, webpBuffer));
+
+    expect(parsed.portable).toEqual(portable);
+    expect(parsed.thumbnail).toEqual({ mimeType: 'image/webp', buffer: webpBuffer });
   });
 
   it('rejects an archive that is not a valid ZIP', async () => {
@@ -78,9 +74,6 @@ describe('basemap package write/read round-trip', () => {
   });
 
   it('rejects a nested-directory entry name (not a bare file name)', async () => {
-    // A `..`-prefixed entry does not survive a real ZIP round-trip (jszip itself normalizes it away
-    // on read, which is reassuring but means it can't be used to exercise our own check) - a nested
-    // path does survive, and must still be rejected by `isSafeEntryName`.
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify(buildPortable()));
     zip.file('nested/evil.txt', 'nope');
@@ -89,21 +82,31 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/unsafe entry path/);
   });
 
-  it('rejects a thumbnail whose declared dimensions are not 128x128', async () => {
-    const zip = new jsZip();
+  it.each([
+    ['a larger square thumbnail', 256, 256],
+    ['a non-square (wide) thumbnail', 512, 128],
+    ['a non-square (tall) thumbnail', 128, 512],
+    ['a single-pixel thumbnail', 1, 1],
+  ])('accepts %s - thumbnails are no longer restricted to a fixed pixel size', async (_label, width, height) => {
     const portable = buildPortable();
-    zip.file('basemap.json', JSON.stringify(portable));
+    const thumbnail = buildPngBuffer(width, height);
 
-    const oversizedPng = Buffer.alloc(buildPngBuffer().length);
-    buildPngBuffer().copy(oversizedPng);
-    const biggerSize = 256;
-    oversizedPng.writeUInt32BE(biggerSize, 16);
-    oversizedPng.writeUInt32BE(biggerSize, 20);
-    zip.file('thumbnail.png', oversizedPng);
+    const parsed = await readBasemapPackage(await writeBasemapPackage(portable, thumbnail));
 
+    expect(parsed.thumbnail).toEqual({ mimeType: 'image/png', buffer: thumbnail });
+  });
+
+  it('imports a package written before the manifest dropped thumbnail width/height, ignoring the obsolete metadata', async () => {
+    const legacyManifest = { ...buildPortable(), thumbnail: { file: 'thumbnail.png', width: 128, height: 128 } };
+    const zip = new jsZip();
+    zip.file('basemap.json', JSON.stringify(legacyManifest));
+    zip.file('thumbnail.png', buildPngBuffer());
     const buffer = await zip.generateAsync({ type: 'nodebuffer' });
 
-    await expect(readBasemapPackage(buffer)).rejects.toThrow(/128x128/);
+    const parsed = await readBasemapPackage(buffer);
+
+    expect(parsed.portable.thumbnail).toEqual({ file: 'thumbnail.png', width: 128, height: 128 });
+    expect(parsed.thumbnail).toEqual({ mimeType: 'image/png', buffer: buildPngBuffer() });
   });
 
   it('rejects malformed JSON in basemap.json', async () => {

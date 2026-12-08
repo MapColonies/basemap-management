@@ -11,7 +11,6 @@ import { load } from 'js-yaml';
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
 import { PersistedBasemapSchema, type PersistedBasemap } from '@map-colonies/app-shared';
-import { MOCK_PERSISTED_BASEMAPS } from '@src/basemaps/mock/mockBasemaps';
 import { findCollectionConflicts, findLayerConflicts } from '@src/basemaps/models/basemapInvariants';
 
 type JsonSchema = Record<string, unknown>;
@@ -76,7 +75,36 @@ function jsonSchemaAccepts(config: unknown): boolean {
   return validateWithConfigServerAjv(structuredClone(config));
 }
 
-const [externalAndCatalogBasemap] = MOCK_PERSISTED_BASEMAPS as [PersistedBasemap, ...PersistedBasemap[]];
+const externalAndCatalogBasemap: PersistedBasemap = {
+  id: 'fixture-basemap',
+  name: 'Fixture Basemap',
+  thumbnail: { url: 'https://data-service.test/pvc/files/basemaps/thumbnails/fixture.png' },
+  isCurrent: true,
+  isForPreview: false,
+  layers: [
+    {
+      id: 'fixture-layer-catalog',
+      order: 0,
+      opacity: 1,
+      shouldBeUsedInModelDraping: true,
+      source: { type: 'CATALOG_RESOURCE', domain: 'RASTER', uniqueness: { productId: 'AYOSH_SOUTH_Z19', productType: 'Orthophoto' } },
+    },
+    {
+      id: 'fixture-layer-external',
+      order: 1,
+      opacity: 0.8,
+      source: {
+        type: 'EXTERNAL',
+        details: {
+          protocol: 'XYZ',
+          name: 'OpenStreetMap Standard',
+          url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          extras: { credit: '(c) OpenStreetMap contributors' },
+        },
+      },
+    },
+  ],
+} as PersistedBasemap;
 const catalogLayer = externalAndCatalogBasemap.layers.find((layer) => layer.source.type === 'CATALOG_RESOURCE')!;
 const externalLayer = externalAndCatalogBasemap.layers.find((layer) => layer.source.type === 'EXTERNAL')!;
 
@@ -90,7 +118,27 @@ function withLayer(layer: unknown): { basemaps: unknown[] } {
 
 const VALID_CONFIGS: [string, unknown][] = [
   ['an empty basemap collection', { basemaps: [] }],
-  ['all mock-mode fixtures (multiple basemaps, catalog and external layers, unknown product)', { basemaps: MOCK_PERSISTED_BASEMAPS }],
+  [
+    'a collection of several basemaps, mixing catalog and external layers and an unresolvable product',
+    {
+      basemaps: [
+        externalAndCatalogBasemap,
+        {
+          ...structuredClone(externalAndCatalogBasemap),
+          id: 'fixture-basemap-2',
+          isCurrent: false,
+          layers: [
+            {
+              id: 'fixture-layer-unknown-product',
+              order: 0,
+              opacity: 1,
+              source: { type: 'CATALOG_RESOURCE', domain: 'RASTER', uniqueness: { productId: 'NOT_EXISTING_LAYER', productType: 'Orthophoto' } },
+            },
+          ],
+        },
+      ],
+    },
+  ],
   ['a basemap with no layers', { basemaps: [basemapWith({ layers: [] })] }],
   ['a layer without shouldBeUsedInModelDraping', withLayer({ ...catalogLayer, shouldBeUsedInModelDraping: undefined })],
   [
@@ -405,7 +453,7 @@ describe('basemaps config JSON Schema (config-server)', () => {
     });
 
     it('should not add defaults to a stored config', () => {
-      const config = { basemaps: structuredClone(MOCK_PERSISTED_BASEMAPS) };
+      const config = { basemaps: [structuredClone(externalAndCatalogBasemap)] };
       const before = JSON.stringify(config);
 
       expect(validateWithConfigServerAjv(config)).toBe(true);

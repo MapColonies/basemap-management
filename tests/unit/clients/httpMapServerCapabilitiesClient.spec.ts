@@ -21,7 +21,9 @@ function envWith(
     mapServer: { url, exposureType },
     accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '', ...accessToken },
     uploadLimits: { importPackageMaxSizeBytes: 1 },
-    mockData: false,
+    fallbackMode: false,
+    fallback: { storagePath: '/tmp/basemaps.json' },
+    baseMaps: { basemaps: [] },
   };
 }
 

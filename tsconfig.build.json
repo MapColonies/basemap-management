@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["tests", "openapi", "scripts"]
+  "exclude": ["tests", "openapi", "scripts", "config"]
 }
