@@ -165,7 +165,7 @@ describe('basemaps', () => {
 
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
       expect(response.body).toEqual({
-        message: 'thumbnail.url: thumbnail.url must not be empty - upload a thumbnail via POST /basemaps/thumbnails first',
+        message: 'thumbnail.url: thumbnail.url must not be empty',
       });
       expect(configServerClient.document.basemaps).toEqual([]);
     });
