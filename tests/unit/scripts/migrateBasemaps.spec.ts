@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PersistedBasemap } from '@map-colonies/app-shared';
+import { generateBasemapId } from '@map-colonies/app-shared/node';
 
 const SCRIPT = path.join(process.cwd(), 'scripts', 'migrateBasemaps.js');
 const INPUT = 'input.json';
@@ -203,7 +204,7 @@ describe('scripts/migrateBasemaps.js', () => {
       expect(result.stderr).toContain('error: basemap "Title bm-broken" (bm-broken) failed schema validation and was dropped from the output:\n');
       expect(result.stderr).toContain('  - layers.1.source.details.protocol: ');
       expect(result.stderr).not.toContain('unrecognized protocol');
-      expect(result.basemaps?.map((basemap) => basemap.id)).toEqual(['bm-ok']);
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-ok']);
       expect(result.stdout).toContain('migrated 1/2 basemaps');
     });
 
@@ -248,7 +249,7 @@ describe('scripts/migrateBasemaps.js', () => {
         'warning: basemap "Title bm-all-bad" (bm-all-bad), baseRasterLayers[1] is a number (3), not a layer object - skipped\n'
       );
       expect(result.stderr).toContain('warning: basemap "Title bm-all-bad" (bm-all-bad) has no baseRasterLayers - omitted from output\n');
-      expect(result.basemaps?.map((basemap) => basemap.id)).toEqual(['bm-ok']);
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-ok']);
       expect(result.stdout).toContain('migrated 1/2 basemaps (1 omitted for having no baseRasterLayers');
     });
 
@@ -264,7 +265,7 @@ describe('scripts/migrateBasemaps.js', () => {
       expect(result.stderr).toContain(`warning: basemap "Title bm-weird" (bm-weird) has baseRasterLayers that are `);
       expect(result.stderr).toContain('not an array - treated as empty\n');
       expect(result.stderr).toContain('warning: basemap "Title bm-weird" (bm-weird) has no baseRasterLayers - omitted from output\n');
-      expect(result.basemaps?.map((basemap) => basemap.id)).toEqual(['bm-ok']);
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-ok']);
     });
 
     it.each([
@@ -276,7 +277,7 @@ describe('scripts/migrateBasemaps.js', () => {
 
       expect(result.status).toBe(0);
       expect(result.stderr).toBe(`warning: maps[0] is ${description}, not a basemap object - skipped\n`);
-      expect(result.basemaps?.map((basemap) => basemap.id)).toEqual(['bm-ok']);
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-ok']);
       expect(result.stdout).toContain('migrated 1/2 basemaps');
     });
 
@@ -321,6 +322,83 @@ describe('scripts/migrateBasemaps.js', () => {
       expect(result.stderr).not.toContain('TypeError');
       expect(result.stderr).not.toContain('URIError');
       expect(result.stdout).toContain('migrated');
+    });
+  });
+
+  describe('deterministic basemap ids', () => {
+    const XYZ_URL = 'https://tiles.example.com/{z}/{x}/{y}.png';
+
+    it('should derive the id from the layer sources instead of keeping the legacy id', () => {
+      const result = run([oldBasemap('bm-legacy', [oldLayer({})])]);
+
+      expect(result.status).toBe(0);
+      expect(result.basemaps?.[0]?.id).toBe(generateBasemapId([{ source: { type: 'EXTERNAL', details: { url: XYZ_URL } } }]));
+      expect(result.basemaps?.[0]?.id).not.toBe('bm-legacy');
+      expect(result.basemaps?.[0]?.id).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('should give a migrated WMTS catalog layer the id derived from its productId and productType', () => {
+      const result = run(WMTS_MAPS);
+
+      expect(result.basemaps?.[0]?.id).toBe(
+        generateBasemapId([{ source: { type: 'CATALOG_RESOURCE', uniqueness: { productId: 'PRODUCT_A', productType: 'Orthophoto' } } }])
+      );
+    });
+
+    it('should give basemaps with the same sources in a different order the same id', () => {
+      const second = { url: 'https://other.example.com/{z}/{x}/{y}.png' };
+      const forwards = run([oldBasemap('bm-f', [oldLayer({ id: 'a' }), oldLayer({ id: 'b', zIndex: 1, options: second })])]);
+      const backwards = run([oldBasemap('bm-b', [oldLayer({ id: 'b', options: second }), oldLayer({ id: 'a', zIndex: 1 })])]);
+
+      expect(forwards.basemaps?.[0]?.id).toBe(backwards.basemaps?.[0]?.id);
+    });
+
+    it('should give different sources different ids', () => {
+      const first = run([oldBasemap('bm-1', [oldLayer({})])]);
+      const second = run([oldBasemap('bm-2', [oldLayer({ options: { url: 'https://other.example.com/{z}/{x}/{y}.png' } })])]);
+
+      expect(first.basemaps?.[0]?.id).not.toBe(second.basemaps?.[0]?.id);
+    });
+
+    it('should keep the first of two basemaps that derive the same id, report the duplicate and exit with 1', () => {
+      const maps = [
+        oldBasemap('bm-first', [oldLayer({ id: 'a' })]),
+        oldBasemap('bm-second', [oldLayer({ id: 'b', zIndex: 4, opacity: 0.5 })]),
+        oldBasemap('bm-other', [oldLayer({ options: { url: 'https://other.example.com/{z}/{x}/{y}.png' } })]),
+      ];
+
+      const result = run(maps);
+
+      expect(result.status).toBe(1);
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-first', 'Title bm-other']);
+      expect(result.stderr).toContain(
+        `error: basemap "Title bm-second" (bm-second) has the same set of layer sources as basemap "Title bm-first" (bm-first), so both derive the id "${result.basemaps?.[0]?.id ?? ''}" - kept "Title bm-first" and dropped "Title bm-second" from the output`
+      );
+      expect(result.stdout).toContain('migrated 2/3 basemaps (0 omitted for having no baseRasterLayers, 1 dropped as duplicate ids');
+    });
+
+    it('should not report a duplicate when the colliding basemap was already dropped by schema validation', () => {
+      const broken = oldLayer({ id: 'typeless' });
+      delete broken.type;
+      const maps = [oldBasemap('bm-ok', [oldLayer({})]), oldBasemap('bm-broken', [broken])];
+
+      const result = run(maps);
+
+      expect(result.stderr).not.toContain('dropped as duplicate');
+      expect(result.stderr).not.toContain('has the same set of layer sources');
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-ok']);
+    });
+
+    it('should name the last isCurrent owner by its legacy id', () => {
+      const maps = [
+        { ...oldBasemap('bm-x', [oldLayer({ id: 'a' })]), isCurrent: true },
+        { ...oldBasemap('bm-y', [oldLayer({ options: { url: 'https://other.example.com/{z}/{x}/{y}.png' } })]), isCurrent: true },
+      ];
+
+      const result = run(maps);
+
+      expect(result.stderr).toContain('warning: 2 basemaps had isCurrent=true (bm-x, bm-y) - keeping only the last one\n');
+      expect(result.basemaps?.map((basemap) => basemap.isCurrent)).toEqual([false, true]);
     });
   });
 });

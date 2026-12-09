@@ -25,6 +25,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/error'
+    conflict:
+      description: Conflict - a Basemap with the same id already exists (ids are derived from the Basemap's layer sources)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/error'
     badGateway:
       description: Bad Gateway - a dependency (e.g. the Raster Catalog) could not be reached
       content:
@@ -457,7 +463,7 @@ paths:
       operationId: createBasemap
       tags:
         - basemaps
-      summary: Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.
+      summary: "Create a new Basemap. The thumbnail must be a ready URL - uploading the image itself is handled by catalog-web-app-bff (via data-service), not by this service. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there. The id is not supplied by the caller: it is derived deterministically from the set of the Basemap's layer sources (catalog resources by productId + productType, external layers by url), so creating a Basemap whose layer sources match an existing one is rejected with 409."
       requestBody:
         required: true
         content:
@@ -473,6 +479,8 @@ paths:
                 $ref: '#/components/schemas/basemap'
         '400':
           $ref: '#/components/responses/badRequest'
+        '409':
+          $ref: '#/components/responses/conflict'
         '502':
           $ref: '#/components/responses/badGateway'
   /basemaps/import/validate:

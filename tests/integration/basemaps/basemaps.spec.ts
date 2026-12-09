@@ -10,6 +10,7 @@ import type { Application } from 'express';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
+import { generateBasemapId } from '@map-colonies/app-shared/node';
 import type { paths, operations, components } from '@openapi';
 import { Status, type PersistedBasemap } from '@src/basemaps/models/types';
 import { getApp } from '@src/app';
@@ -81,6 +82,15 @@ describe('basemaps', () => {
 
   function readyThumbnail(): { url: string } {
     return { url: `data:image/png;base64,${buildPngBuffer().toString('base64')}` };
+  }
+
+  function externalLayer(name: string): components['schemas']['basemapLayerInput'] {
+    return {
+      id: 'l1',
+      order: 0,
+      opacity: 1,
+      source: { type: SourceType.EXTERNAL, details: { protocol: 'XYZ', name, url: `https://tiles.example.com/${name}/{z}/{x}/{y}.png` } },
+    };
   }
 
   describe('removed thumbnail upload endpoint', () => {
@@ -165,7 +175,7 @@ describe('basemaps', () => {
 
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
       expect(response.body).toEqual({
-        message: 'thumbnail.url: thumbnail.url must not be empty - upload a thumbnail via POST /basemaps/thumbnails first',
+        message: 'thumbnail.url: thumbnail.url must not be empty',
       });
       expect(configServerClient.document.basemaps).toEqual([]);
     });
@@ -195,15 +205,67 @@ describe('basemaps', () => {
     it('setting isCurrent on a new basemap clears it from the previous owner', async () => {
       const thumbnail = readyThumbnail();
       const first = await requestSender.createBasemap({
-        requestBody: { name: 'First', thumbnail, isCurrent: true, isForPreview: false, layers: [] },
+        requestBody: { name: 'First', thumbnail, isCurrent: true, isForPreview: false, layers: [externalLayer('first')] },
       });
       const firstId = (first.body as { id: string }).id;
 
-      await requestSender.createBasemap({ requestBody: { name: 'Second', thumbnail, isCurrent: true, isForPreview: false, layers: [] } });
+      await requestSender.createBasemap({
+        requestBody: { name: 'Second', thumbnail, isCurrent: true, isForPreview: false, layers: [externalLayer('second')] },
+      });
 
       const refreshedFirst = await requestSender.getBasemap({ pathParams: { basemapId: firstId } });
 
       expect((refreshedFirst.body as { isCurrent: boolean }).isCurrent).toBe(false);
+    });
+
+    it('derives the basemap id from its layer sources instead of accepting one from the caller', async () => {
+      const thumbnail = readyThumbnail();
+      const layers = [externalLayer('derived')];
+
+      const response = await requestSender.createBasemap({
+        requestBody: { name: 'Derived', thumbnail, isCurrent: false, isForPreview: false, layers },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.CREATED);
+      expect((response.body as { id: string }).id).toBe(generateBasemapId(layers));
+    });
+
+    it('rejects a second basemap built from the same layer sources with 409, leaving the first untouched', async () => {
+      const thumbnail = readyThumbnail();
+      const layers = [externalLayer('duplicate')];
+      const first = await requestSender.createBasemap({
+        requestBody: { name: 'Original', thumbnail, isCurrent: false, isForPreview: false, layers },
+      });
+      const firstId = (first.body as { id: string }).id;
+
+      const response = await requestSender.createBasemap({
+        requestBody: { name: 'Duplicate', thumbnail, isCurrent: false, isForPreview: false, layers },
+      });
+
+      expect(response).toSatisfyApiSpec();
+      expect(response.status).toBe(httpStatusCodes.CONFLICT);
+      expect((response.body as { message: string }).message).toContain(`already exists (id "${firstId}")`);
+
+      const refreshed = await requestSender.getBasemap({ pathParams: { basemapId: firstId } });
+
+      expect((refreshed.body as { name: string }).name).toBe('Original');
+    });
+
+    it('keeps a basemap id stable when its layers change', async () => {
+      const thumbnail = readyThumbnail();
+      const created = await requestSender.createBasemap({
+        requestBody: { name: 'Stable', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('before')] },
+      });
+      const basemapId = (created.body as { id: string }).id;
+
+      const response = await requestSender.updateBasemap({
+        pathParams: { basemapId },
+        requestBody: { name: 'Stable', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('after')] },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.OK);
+      expect((response.body as { id: string }).id).toBe(basemapId);
+      expect((response.body as { id: string }).id).not.toBe(generateBasemapId([externalLayer('after')]));
     });
 
     it('surfaces a config-server failure as an error response rather than hanging', async () => {
