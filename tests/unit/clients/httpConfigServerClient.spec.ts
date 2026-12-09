@@ -173,10 +173,22 @@ describe('HttpConfigServerClient', () => {
     it('throws UpstreamServiceError on a non-ok status', async () => {
       vi.stubGlobal(
         'fetch',
-        vi.fn(async () => new Response(null, { status: 409 }))
+        vi.fn(async () => new Response(null, { status: 500 }))
       );
 
       await expect(client.save({ basemaps: [] }, 1)).rejects.toMatchObject({ statusCode: 502 });
+    });
+
+    it('should throw ConflictError when config-server rejects the base version as stale', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(null, { status: 409 }))
+      );
+
+      await expect(client.save({ basemaps: [] }, 1)).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('version 1 is no longer the latest') as unknown as string,
+      });
     });
 
     it('throws UpstreamServiceError when the network request itself fails', async () => {

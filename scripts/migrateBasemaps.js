@@ -38,8 +38,10 @@
  * lets any number of basemaps claim either flag, while the collection allows at most one owner per flag,
  * so each flag is deduped on its own - the LAST basemap claiming it keeps it, every earlier one is reset
  * to false and the whole group is reported by legacy id. Because the flags are independent, one basemap
- * may keep both. A role owner that is later dropped (empty layers, schema validation, duplicate id) takes
- * its flag with it, leaving the output with no owner for that flag, which the collection permits.
+ * may keep both. A role owner dropped for having no layers or for failing schema validation takes its flag
+ * with it, leaving the output with no owner for that flag, which the collection permits. A role owner
+ * dropped as a DUPLICATE id is different: it is the same basemap as the entry kept in its place, so its
+ * flags are transferred to that entry and the transfer is reported.
  *
  * baseRasterLayers[N].type may carry a `_LAYER` suffix (e.g. `XYZ_LAYER`) in the old format; it's
  * stripped before the WMTS check and before being used as the migrated layer's protocol. A layer with a missing,
@@ -276,6 +278,24 @@ function dedupeRoleOwners(entries, warnings) {
   return ROLE_FLAGS.reduce((current, flag) => dedupeRoleOwner(current, flag, warnings), entries);
 }
 
+function transferRolesFromDuplicates(kept, duplicates) {
+  const transfers = [];
+  const overrides = new Map();
+  for (const { entry, original } of duplicates) {
+    for (const flag of ROLE_FLAGS) {
+      if (entry.basemap[flag]) {
+        overrides.set(original, { ...overrides.get(original), [flag]: true });
+        transfers.push({ entry, original, flag });
+      }
+    }
+  }
+  const updated = kept.map((entry) => {
+    const override = overrides.get(entry);
+    return override === undefined ? entry : { ...entry, basemap: { ...entry.basemap, ...override } };
+  });
+  return { kept: updated, transfers };
+}
+
 function splitDuplicateIds(entries) {
   const kept = [];
   const duplicates = [];
@@ -354,7 +374,8 @@ function main() {
       failed.push({ legacyId: entry.legacyId, name: entry.title, issues: result.error.issues });
     }
   }
-  const { kept, duplicates } = splitDuplicateIds(parsed);
+  const { kept: deduped, duplicates } = splitDuplicateIds(parsed);
+  const { kept, transfers } = transferRolesFromDuplicates(deduped, duplicates);
   const valid = kept.map((entry) => entry.basemap);
 
   fs.writeFileSync(path.resolve(output), JSON.stringify({ basemaps: valid }, null, 2));
@@ -374,6 +395,11 @@ function main() {
   for (const { entry, original } of duplicates) {
     console.error(
       `error: basemap "${entry.title}" (${entry.legacyId}) has the same set of layer sources as basemap "${original.title}" (${original.legacyId}), so both derive the id "${entry.basemap.id}" - kept "${original.title}" and dropped "${entry.title}" from the output`
+    );
+  }
+  for (const { entry, original, flag } of transfers) {
+    console.warn(
+      `warning: dropped duplicate "${entry.title}" (${entry.legacyId}) had ${flag}=true - transferred to the basemap kept in its place, "${original.title}" (${original.legacyId})`
     );
   }
   const duplicatesClause = duplicates.length > 0 ? `, ${duplicates.length} dropped as duplicate ids` : '';

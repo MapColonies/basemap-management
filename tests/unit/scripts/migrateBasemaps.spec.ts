@@ -519,7 +519,7 @@ describe('scripts/migrateBasemaps.js', () => {
       expect(roles(result, flag)).toEqual([false]);
     });
 
-    it.each(ROLE_FLAGS)('should leave no %s owner when the last owner is dropped as a duplicate id', (flag) => {
+    it.each(ROLE_FLAGS)('should keep %s on the retained basemap when the last owner is dropped as its duplicate', (flag) => {
       const maps = [
         { ...oldBasemap('bm-first', [oldLayer({})]), [flag]: true },
         { ...oldBasemap('bm-duplicate', [oldLayer({ id: 'other', zIndex: 3 })]), [flag]: true },
@@ -531,6 +531,75 @@ describe('scripts/migrateBasemaps.js', () => {
       expect(result.stderr).toContain(`warning: 2 basemaps had ${flag}=true (bm-first, bm-duplicate) - keeping only the last one\n`);
       expect(result.stderr).toContain('kept "Title bm-first" and dropped "Title bm-duplicate" from the output');
       expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-first']);
+      expect(roles(result, flag)).toEqual([true]);
+    });
+
+    it.each(ROLE_FLAGS)('should transfer %s from a dropped duplicate to the basemap kept in its place', (flag) => {
+      const maps = [oldBasemap('bm-kept', [oldLayer({})]), { ...oldBasemap('bm-duplicate', [oldLayer({ id: 'other', zIndex: 7 })]), [flag]: true }];
+
+      const result = run(maps);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `warning: dropped duplicate "Title bm-duplicate" (bm-duplicate) had ${flag}=true - transferred to the basemap kept in its place, "Title bm-kept" (bm-kept)`
+      );
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-kept']);
+      expect(roles(result, flag)).toEqual([true]);
+    });
+
+    it('should transfer both flags from a dropped duplicate at once', () => {
+      const maps = [
+        oldBasemap('bm-kept', [oldLayer({})]),
+        { ...oldBasemap('bm-duplicate', [oldLayer({ id: 'other', zIndex: 7 })]), isCurrent: true, isForPreview: true },
+      ];
+
+      const result = run(maps);
+
+      expect(roles(result, 'isCurrent')).toEqual([true]);
+      expect(roles(result, 'isForPreview')).toEqual([true]);
+      expect(findCollectionConflicts(result.basemaps ?? [])).toEqual([]);
+    });
+
+    it('should merge flags transferred from two different dropped duplicates of the same basemap', () => {
+      const maps = [
+        oldBasemap('bm-kept', [oldLayer({})]),
+        { ...oldBasemap('bm-dup-current', [oldLayer({ id: 'b', zIndex: 7 })]), isCurrent: true },
+        { ...oldBasemap('bm-dup-preview', [oldLayer({ id: 'c', zIndex: 8 })]), isForPreview: true },
+      ];
+
+      const result = run(maps);
+
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-kept']);
+      expect(roles(result, 'isCurrent')).toEqual([true]);
+      expect(roles(result, 'isForPreview')).toEqual([true]);
+      expect(findCollectionConflicts(result.basemaps ?? [])).toEqual([]);
+    });
+
+    it('should never create a second owner by transferring a flag from a dropped duplicate', () => {
+      const maps = [
+        { ...distinctBasemap('bm-other'), isCurrent: true },
+        oldBasemap('bm-kept', [oldLayer({})]),
+        { ...oldBasemap('bm-dup-a', [oldLayer({ id: 'b', zIndex: 7 })]), isCurrent: true },
+        { ...oldBasemap('bm-dup-b', [oldLayer({ id: 'c', zIndex: 8 })]), isCurrent: true },
+      ];
+
+      const result = run(maps);
+
+      expect(result.stderr).toContain('warning: 3 basemaps had isCurrent=true (bm-other, bm-dup-a, bm-dup-b) - keeping only the last one');
+      expect(result.basemaps?.map((basemap) => basemap.name)).toEqual(['Title bm-other', 'Title bm-kept']);
+      expect(roles(result, 'isCurrent')).toEqual([false, true]);
+      expect(findCollectionConflicts(result.basemaps ?? [])).toEqual([]);
+    });
+
+    it.each(ROLE_FLAGS)('should not transfer %s from a basemap dropped by schema validation', (flag) => {
+      const typeless = oldLayer({ id: 'typeless' });
+      delete typeless.type;
+      const maps = [distinctBasemap('bm-kept'), { ...oldBasemap('bm-broken', [typeless]), [flag]: true }];
+
+      const result = run(maps);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).not.toContain('transferred to the basemap kept in its place');
       expect(roles(result, flag)).toEqual([false]);
     });
 
