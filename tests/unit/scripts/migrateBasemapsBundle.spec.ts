@@ -183,6 +183,46 @@ describe('standalone migration bundle', () => {
       expect(parseOutput(bundle).map((basemap) => basemap.id)).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/) as unknown as string]);
     });
 
+    it('should carry over and dedupe both role flags the same way', () => {
+      const roles = path.join(tempRoot, 'roles.json');
+      const layer = (id: string): unknown => ({
+        id,
+        type: 'XYZ_LAYER',
+        opacity: 1,
+        zIndex: 0,
+        options: { url: `https://tiles.example.com/${id}/{z}/{x}/{y}.png` },
+      });
+      writeFileSync(
+        roles,
+        JSON.stringify({
+          maps: [
+            {
+              id: 'bm-a',
+              title: 'A',
+              thumbnail: 'https://thumbs.example.com/a.png',
+              isCurrent: true,
+              isForPreview: true,
+              baseRasterLayers: [layer('a')],
+            },
+            { id: 'bm-b', title: 'B', thumbnail: 'https://thumbs.example.com/b.png', isForPreview: true, baseRasterLayers: [layer('b')] },
+            { id: 'bm-c', title: 'C', thumbnail: 'https://thumbs.example.com/c.png', isCurrent: true, baseRasterLayers: [layer('c')] },
+          ],
+        })
+      );
+
+      const { source, bundle } = runBoth(['-i', INPUT, '-o', OUTPUT], undefined, roles);
+
+      expect(bundle).toEqual(source);
+      expect(bundle.status).toBe(0);
+      expect(bundle.stderr).toContain('warning: 2 basemaps had isCurrent=true (bm-a, bm-c) - keeping only the last one');
+      expect(bundle.stderr).toContain('warning: 2 basemaps had isForPreview=true (bm-a, bm-b) - keeping only the last one');
+      expect(parseOutput(bundle).map((basemap) => [basemap.name, basemap.isCurrent, basemap.isForPreview])).toEqual([
+        ['A', false, false],
+        ['B', false, true],
+        ['C', true, false],
+      ]);
+    });
+
     it('should reject a malformed input document the same way', () => {
       const notAnObject = path.join(tempRoot, 'not-an-object.json');
       writeFileSync(notAnObject, 'null');
@@ -268,6 +308,15 @@ describe('standalone migration bundle', () => {
       );
       expect(result.stdout).toBe(`migrated 2/6 basemaps (2 omitted for having no baseRasterLayers, resolveWmtsAsExternal=false) -> ${OUTPUT}\n`);
       expect(result.status).toBe(1);
+    });
+
+    it('should leave the output without a current basemap when the last isCurrent owner is dropped', () => {
+      const result = run(bundlePath, ['-i', INPUT, '-o', OUTPUT]);
+      const basemaps = parseOutput(result);
+
+      expect(result.stderr).toContain('warning: 2 basemaps had isCurrent=true (bm-wmts-and-xyz, bm-wmts-unresolved) - keeping only the last one');
+      expect(basemaps.filter((basemap) => basemap.isCurrent)).toEqual([]);
+      expect(basemaps.filter((basemap) => basemap.isForPreview)).toEqual([]);
     });
   });
 });

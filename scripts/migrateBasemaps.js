@@ -34,6 +34,13 @@
  * layers this way is omitted like an empty one. An input whose top level isn't an object, or whose `maps`
  * isn't an array, is rejected with an error (exit code 1) and nothing is written.
  *
+ * The legacy `isCurrent`/`isForPreview` flags are both carried over (missing means false). The old format
+ * lets any number of basemaps claim either flag, while the collection allows at most one owner per flag,
+ * so each flag is deduped on its own - the LAST basemap claiming it keeps it, every earlier one is reset
+ * to false and the whole group is reported by legacy id. Because the flags are independent, one basemap
+ * may keep both. A role owner that is later dropped (empty layers, schema validation, duplicate id) takes
+ * its flag with it, leaving the output with no owner for that flag, which the collection permits.
+ *
  * baseRasterLayers[N].type may carry a `_LAYER` suffix (e.g. `XYZ_LAYER`) in the old format; it's
  * stripped before the WMTS check and before being used as the migrated layer's protocol. A layer with a missing,
  * non-string or blank type is logged (with its basemap and index) and migrated without a protocol, so its basemap
@@ -54,6 +61,7 @@ const PROTOCOLS = new Set(BASEMAP_SUPPORTED_PROTOCOLS);
 const TILE_MATRIX_SET_TOKEN = '{TileMatrixSet}';
 const LAYER_TYPE_SUFFIX = '_LAYER';
 const RESOLVE_WMTS_AS_EXTERNAL_ARG = '--resolve-wmts-as-external';
+const ROLE_FLAGS = ['isCurrent', 'isForPreview'];
 const BOOLEAN_VALUES = new Map([
   ['true', true],
   ['false', false],
@@ -243,25 +251,29 @@ function migrateBasemap({ oldBasemap, layerEntries }, options, warnings) {
       id: generateBasemapId(layers),
       name: oldBasemap.title,
       isCurrent: oldBasemap.isCurrent ?? false,
-      isForPreview: false,
+      isForPreview: oldBasemap.isForPreview ?? false,
       thumbnail: { url: oldBasemap.thumbnail },
       layers,
     },
   };
 }
 
-/** Mirrors `applyDefaultRoles`: only the last basemap with isCurrent=true keeps it. */
-function dedupeCurrentOwner(entries, warnings) {
-  const currentOwners = entries.filter((entry) => entry.basemap.isCurrent);
-  if (currentOwners.length > 1) {
-    warnings.push(
-      `${currentOwners.length} basemaps had isCurrent=true (${currentOwners.map((entry) => entry.legacyId).join(', ')}) - keeping only the last one`
-    );
+/**
+ * Mirrors `applyDefaultRoles`, where the newest assignment wins: only the LAST basemap carrying
+ * the flag keeps it. The two role flags are deduped independently, so the same basemap can keep
+ * both, and a collection with no owner for either flag is left alone (zero owners is valid).
+ */
+function dedupeRoleOwner(entries, flag, warnings) {
+  const owners = entries.filter((entry) => entry.basemap[flag]);
+  if (owners.length > 1) {
+    warnings.push(`${owners.length} basemaps had ${flag}=true (${owners.map((entry) => entry.legacyId).join(', ')}) - keeping only the last one`);
   }
-  const lastCurrent = currentOwners.at(-1);
-  return entries.map((entry) =>
-    entry.basemap.isCurrent && entry !== lastCurrent ? { ...entry, basemap: { ...entry.basemap, isCurrent: false } } : entry
-  );
+  const lastOwner = owners.at(-1);
+  return entries.map((entry) => (entry.basemap[flag] && entry !== lastOwner ? { ...entry, basemap: { ...entry.basemap, [flag]: false } } : entry));
+}
+
+function dedupeRoleOwners(entries, warnings) {
+  return ROLE_FLAGS.reduce((current, flag) => dedupeRoleOwner(current, flag, warnings), entries);
 }
 
 function splitDuplicateIds(entries) {
@@ -330,7 +342,7 @@ function main() {
   });
 
   let migrated = migratableBasemaps.map((oldBasemap) => migrateBasemap(oldBasemap, { resolveWmtsAsExternal }, warnings));
-  migrated = dedupeCurrentOwner(migrated, warnings);
+  migrated = dedupeRoleOwners(migrated, warnings);
 
   const parsed = [];
   const failed = [];
