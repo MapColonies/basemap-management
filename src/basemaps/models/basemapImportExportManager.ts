@@ -3,6 +3,7 @@ import type { Logger } from '@map-colonies/js-logger';
 import { sniffImageMimeType, type ImageMimeType } from '@map-colonies/app-shared';
 import { SERVICES } from '@common/constants';
 import { NotFoundError, UpstreamServiceError } from '@common/errors';
+import { basemapExportFileName } from '../packaging/exportFileName';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
 import { BasemapsManager } from './basemapsManager';
@@ -16,6 +17,11 @@ const EXTENSION_BY_MIME_TYPE: Record<ImageMimeType, string> = {
 
 const IMPORT_ID = 'DUMMY';
 
+export interface BasemapExportPackage {
+  archive: Buffer;
+  fileName: string;
+}
+
 @injectable()
 export class BasemapImportExportManager {
   public constructor(
@@ -24,7 +30,7 @@ export class BasemapImportExportManager {
     @inject(SERVICES.LOGGER) private readonly logger: Logger
   ) {}
 
-  public async exportBasemap(basemapId: string): Promise<Buffer> {
+  public async exportBasemap(basemapId: string): Promise<BasemapExportPackage> {
     const basemaps = await this.basemapsManager.listPersisted();
     const basemap = basemaps.find((candidate) => candidate.id === basemapId);
     if (!basemap) {
@@ -52,8 +58,9 @@ export class BasemapImportExportManager {
       layers: basemap.layers,
     };
 
-    this.logger.info({ msg: 'basemap exported', basemapId });
-    return writeBasemapPackage(portable, thumbnailBuffer);
+    const fileName = basemapExportFileName(basemap.name, basemap.id);
+    this.logger.info({ msg: 'basemap exported', basemapId, fileName });
+    return { archive: await writeBasemapPackage(portable, thumbnailBuffer), fileName };
   }
 
   public async validateImport(archiveBuffer: Buffer): Promise<Basemap> {

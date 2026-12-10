@@ -477,6 +477,8 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          /** @description An `attachment` disposition naming the package after the Basemap, so a browser downloads it under a meaningful name. Non-ASCII names (e.g. Hebrew) are carried by the RFC 5987 `filename*` form alongside an ASCII `filename` fallback. */
+          'Content-Disposition'?: string;
           [name: string]: unknown;
         };
         content: {

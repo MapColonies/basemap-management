@@ -310,6 +310,7 @@ describe('basemaps', () => {
 
       expect(response.status).toBe(httpStatusCodes.OK);
       expect(response.headers['content-type']).toContain('application/zip');
+      expect(response.headers['content-disposition']).toBe(`attachment; filename="Satellite Europe.zip"; filename*=UTF-8''Satellite%20Europe.zip`);
 
       const zip = await jsZip.loadAsync(response.body as Buffer);
 
@@ -322,6 +323,33 @@ describe('basemaps', () => {
         domain: Domain.RASTER,
         uniqueness: { productId: KNOWN_PRODUCT_ID, productType: ProductType.ORTHOPHOTO },
       });
+    });
+
+    it('offers a non-ASCII basemap name through the RFC 5987 filename* form, with an ASCII fallback', async () => {
+      const createResponse = await requestSender.createBasemap({
+        requestBody: {
+          name: 'מפת בסיס',
+          thumbnail: readyThumbnail(),
+          isCurrent: false,
+          isForPreview: false,
+          layers: [
+            {
+              id: 'l1',
+              order: 0,
+              opacity: 1,
+              source: { type: SourceType.EXTERNAL, details: { protocol: 'XYZ', name: 'n', url: 'https://example.com/hebrew/{z}/{x}/{y}' } },
+            },
+          ],
+        },
+      });
+      const basemapId = (createResponse.body as { id: string }).id;
+
+      const response = await request(app).get(`/basemaps/${basemapId}/export`).buffer(true).parse(binaryParser);
+
+      expect(response.status).toBe(httpStatusCodes.OK);
+      expect(response.headers['content-disposition']).toBe(
+        `attachment; filename="___ ____.zip"; filename*=UTF-8''${encodeURIComponent('מפת בסיס.zip')}`
+      );
     });
 
     it('resolves a persisted catalog layer into its record and MapProxy capabilities on GET', async () => {
