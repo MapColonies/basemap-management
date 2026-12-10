@@ -20,7 +20,7 @@ function envWith(
     rasterCatalog: { url: '', exposureType: 'SERVICE' },
     mapServer: { url, exposureType },
     accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '', ...accessToken },
-    uploadLimits: { importPackageMaxSizeBytes: 1 },
+    uploadLimits: { maxSizeBytes: 1 },
     fallbackMode: false,
     fallback: { storagePath: '/tmp/basemaps.json' },
     baseMaps: { basemaps: [] },

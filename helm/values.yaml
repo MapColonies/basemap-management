@@ -96,7 +96,7 @@ env:
     attributeName: token
     injectionType: queryParam
     tokenValue: ''
-  importPackageMaxSizeBytes: 10485760 # 10MB - generous for a tiny JSON doc + one 128x128 image
+  uploadMaxSizeBytes: 2097152
 route:
   enabled: true
   annotations:

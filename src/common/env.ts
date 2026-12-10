@@ -26,7 +26,7 @@ const basemapManagementConfigSchema = z.object({
     tokenValue: z.string(),
   }),
   uploadLimits: z.object({
-    importPackageMaxSizeBytes: z.coerce.number().finite().positive(),
+    maxSizeBytes: z.coerce.number().finite().positive(),
   }),
   fallback: z.object({
     storagePath: z.string().min(1),
