@@ -139,7 +139,7 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `accessToken.injectionType` | `ACCESS_TOKEN_INJECTION_TYPE` | `queryParam` | `queryParam` or `header` (case-insensitive), same as the BFF. As in the BFF, PyCSW requests support both; WMTS capabilities requests support only `queryParam` (`header` logs a warning and sends no token to MapProxy). |
 | `accessToken.tokenValue` | `ACCESS_TOKEN_TOKEN_VALUE` | `''` | MapProxy token. Empty = unauthenticated requests. Never commit it; it is redacted from MapProxy and PyCSW client logs and errors. |
 | `rasterCatalog.url` | `RASTER_CATALOG_URL` | integration PyCSW (`''` in production/test) | Raster PyCSW base URL. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
-| `uploadLimits.importPackageMaxSizeBytes` | `IMPORT_PACKAGE_MAX_SIZE_BYTES` | `10485760` (10 MiB) | Max import package upload size. |
+| `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `10485760` (10 MiB) | Max import package upload size. |
 | - | `BASEMAP_FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
 | `fallback.storagePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | `/data/basemaps/basemaps.json` | Where [fallback mode](#fallback-mode) persists its local JSON file. Unused in regular mode. |
 | `baseMaps.basemaps` | `BASE_MAPS` (JSON, `{ "basemaps": [...] }`) | `[]` in `default.json` (and in `production.json`/`test.json`); the 15 sample basemaps live in the git-ignored `config/local-development.json` | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
@@ -157,7 +157,7 @@ Example git-ignored `config/local-development.json`:
 
 The sample basemap collection used by `npm run start:fallback` lives in that same file, under `baseMaps.basemaps`, and only there: `config/default.json` ships `[]`, so no deployed environment (which runs with `NODE_ENV=production`) can be seeded with sample data by accident. node-config loads `local-development.json` whenever `NODE_ENV` is unset, because its deployment name then defaults to `development`. The file is git-ignored, so a fresh clone has no sample basemaps: copy them from a colleague or generate them with [`migrateBasemaps.js`](#basemap-migration-utility). The tests that assert on that collection skip themselves when it is absent.
 
-The multipart parser limit is `IMPORT_PACKAGE_MAX_SIZE_BYTES` (import is the only multipart route). The import ZIP reader separately caps the archive at 10 entries and 10 MiB uncompressed.
+The multipart parser limit is `UPLOAD_MAX_SIZE_BYTES` (import is the only multipart route). The import ZIP reader separately caps the archive at 10 entries and 10 MiB uncompressed.
 
 ### 2. Boilerplate settings (`@map-colonies/config`)
 
@@ -509,7 +509,7 @@ npm run helm-uninstall
 | `env.{basemapsConfigName,basemapsConfigSchemaId}` | `CONFIG_BASEMAPS_NAME`, `CONFIG_BASEMAPS_SCHEMA_ID` | Basemaps document. |
 | `env.mapServerUrl` | `MAP_SERVER_URL` | Set it, or catalog layers stay unresolved. |
 | `env.rasterCatalogUrl` | `RASTER_CATALOG_URL` | Set to the Raster PyCSW endpoint to resolve real catalog layers; empty or unreachable leaves them unresolved. |
-| `env.importPackageMaxSizeBytes` | `IMPORT_PACKAGE_MAX_SIZE_BYTES` | |
+| `env.uploadMaxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | |
 | `env.{requestPayloadLimit,responseCompressionEnabled}` | `REQUEST_PAYLOAD_LIMIT`, `RESPONSE_COMPRESSION_ENABLED` | Rendered only when `global.configManagment.enabled` is false. |
 | `env.{logLevel,logPrettyPrintEnabled}` | `LOG_LEVEL`, `LOG_PRETTY_PRINT_ENABLED` | Rendered by `helm-common`. |
 | `env.{opentelemetryLoggingEnabled,otlpLoggerEndpointUrl}` | `OPENTELEMETRY_LOGGING_ENABLED`, `OTLP_LOGGER_ENDPOINT_URL` | |

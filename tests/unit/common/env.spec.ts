@@ -16,7 +16,7 @@ const ENV_KEYS = [
   'ACCESS_TOKEN_ATTRIBUTE_NAME',
   'ACCESS_TOKEN_INJECTION_TYPE',
   'ACCESS_TOKEN_TOKEN_VALUE',
-  'IMPORT_PACKAGE_MAX_SIZE_BYTES',
+  'UPLOAD_MAX_SIZE_BYTES',
   'BASEMAP_FALLBACK_MODE',
   'BASEMAP_FALLBACK_STORAGE_PATH',
   'BASE_MAPS',
@@ -28,7 +28,7 @@ function validConfig(): Record<string, unknown> {
     rasterCatalog: { url: 'http://raster-catalog', exposureType: 'ROUTE' },
     mapServer: { url: 'http://mapproxy', exposureType: 'ROUTE' },
     accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: SECRET },
-    uploadLimits: { importPackageMaxSizeBytes: 456 },
+    uploadLimits: { maxSizeBytes: 456 },
     fallback: { storagePath: '/data/basemaps/basemaps.json' },
     baseMaps: { basemaps: [] },
   };
@@ -64,13 +64,13 @@ describe('getBasemapManagementEnv', () => {
     });
 
     it('coerces a numeric size-limit string (env vars are strings)', () => {
-      const config = { ...validConfig(), uploadLimits: { importPackageMaxSizeBytes: '789' } };
+      const config = { ...validConfig(), uploadLimits: { maxSizeBytes: '789' } };
 
-      expect(fromConfig(config).uploadLimits.importPackageMaxSizeBytes).toBe(789);
+      expect(fromConfig(config).uploadLimits.maxSizeBytes).toBe(789);
     });
 
     it.each([
-      ['a non-numeric size limit', { uploadLimits: { importPackageMaxSizeBytes: 'not-a-number' } }, /uploadLimits\.importPackageMaxSizeBytes/],
+      ['a non-numeric size limit', { uploadLimits: { maxSizeBytes: 'not-a-number' } }, /uploadLimits\.maxSizeBytes/],
       ['an unknown exposure type', { mapServer: { url: 'http://mapproxy', exposureType: 'PUBLIC' } }, /mapServer\.exposureType/],
       [
         'an unknown token injection type',
@@ -116,7 +116,7 @@ describe('getBasemapManagementEnv', () => {
     it('reads values from the config files', async () => {
       const defaults = JSON.parse(readFileSync(path.join(configDir, 'default.json'), 'utf8')) as {
         configServer: unknown;
-        uploadLimits: { importPackageMaxSizeBytes: number };
+        uploadLimits: { maxSizeBytes: number };
         baseMaps: { basemaps: unknown[] };
         fallback: { storagePath: string };
       };
@@ -127,7 +127,7 @@ describe('getBasemapManagementEnv', () => {
       expect(env.mapServer).toEqual({ url: 'http://mapproxy-from-file/api/raster/v1', exposureType: 'ROUTE' });
       expect(env.accessToken).toEqual({ attributeName: 'token', injectionType: 'queryParam', tokenValue: SECRET });
       expect(env.configServer).toEqual(defaults.configServer);
-      expect(env.uploadLimits.importPackageMaxSizeBytes).toBe(defaults.uploadLimits.importPackageMaxSizeBytes);
+      expect(env.uploadLimits.maxSizeBytes).toBe(defaults.uploadLimits.maxSizeBytes);
       expect(env.baseMaps).toEqual({ basemaps: [] });
       expect(env.fallback).toEqual(defaults.fallback);
     });
@@ -141,7 +141,7 @@ describe('getBasemapManagementEnv', () => {
       process.env.ACCESS_TOKEN_ATTRIBUTE_NAME = 'access';
       process.env.ACCESS_TOKEN_INJECTION_TYPE = 'header';
       process.env.ACCESS_TOKEN_TOKEN_VALUE = 'token-from-env';
-      process.env.IMPORT_PACKAGE_MAX_SIZE_BYTES = '456';
+      process.env.UPLOAD_MAX_SIZE_BYTES = '456';
       process.env.BASEMAP_FALLBACK_STORAGE_PATH = '/var/basemaps/custom.json';
       process.env.BASE_MAPS = JSON.stringify({ basemaps: [{ id: 'from-env' }] });
       await initConfig(true);
@@ -151,7 +151,7 @@ describe('getBasemapManagementEnv', () => {
         rasterCatalog: { url: 'http://raster-catalog', exposureType: 'ROUTE' },
         mapServer: { url: 'http://mapproxy-from-env', exposureType: 'ROUTE' },
         accessToken: { attributeName: 'access', injectionType: 'header', tokenValue: 'token-from-env' },
-        uploadLimits: { importPackageMaxSizeBytes: 456 },
+        uploadLimits: { maxSizeBytes: 456 },
         fallback: { storagePath: '/var/basemaps/custom.json' },
         baseMaps: { basemaps: [{ id: 'from-env' }] },
         fallbackMode: false,

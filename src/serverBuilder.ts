@@ -65,7 +65,7 @@ export class ServerBuilder {
     const ignorePathRegex = new RegExp(`^${this.config.get('openapiConfig.basePath')}/.*`, 'i');
     const apiSpecPath = this.config.get('openapiConfig.filePath');
     const { uploadLimits } = this.basemapManagementEnv;
-    const multipartSizeLimitBytes = uploadLimits.importPackageMaxSizeBytes;
+    const multipartSizeLimitBytes = uploadLimits.maxSizeBytes;
 
     this.serverInstance.use(
       OpenApiMiddleware({
