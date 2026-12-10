@@ -159,6 +159,15 @@ The sample basemap collection used by `npm run start:fallback` lives in that sam
 
 The multipart parser limit is `UPLOAD_MAX_SIZE_BYTES` (import is the only multipart route). The import ZIP reader separately caps the archive at 10 entries and 10 MiB uncompressed.
 
+This service is authoritative for the package size, but two other repositories carry a copy of the
+same number and must be changed together with it:
+
+| Repository | Config key | Environment variable | Helm value | Role |
+| --- | --- | --- | --- | --- |
+| basemap-management | `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `env.uploadMaxSizeBytes` | Authoritative: the multer limit on `POST /basemaps/import/validate`. |
+| catalog-web-app-bff | `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `env.uploadMaxSizeBytes` | Shared ceiling for thumbnail uploads and for the multipart body it streams here; should equal this service's value. |
+| catalog-app | `window._env_.UPLOAD_MAX_SIZE_BYTES` (confd `/configuration/upload/max/size/bytes`) | `CONFIGURATION_UPLOAD_MAX_SIZE_BYTES` | `env.uploadMaxSizeBytes` | Early UX guard only, so the user is told before a doomed upload starts; may be lower, never higher. |
+
 ### 2. Boilerplate settings (`@map-colonies/config`)
 
 Validated against `commonBoilerplateV3` from `@map-colonies/schemas`. Defaults are in [config/default.json](config/default.json) (`config/production.json` and `config/test.json` are empty). Common environment overrides:
