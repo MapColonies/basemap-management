@@ -232,7 +232,17 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
       summary: 'Export a Basemap as a self-contained, portable ZIP package (configuration + thumbnail binary; no Raster tiles/data).',
       request: { params },
       responses: {
-        200: { description: 'OK', content: { 'application/zip': { schema: z.string().openapi({ format: 'binary' }) } } },
+        200: {
+          description: 'OK',
+          headers: {
+            'Content-Disposition': {
+              description:
+                'An `attachment` disposition naming the package after the Basemap, so a browser downloads it under a meaningful name. Non-ASCII names (e.g. Hebrew) are carried by the RFC 5987 `filename*` form alongside an ASCII `filename` fallback.',
+              schema: { type: 'string', example: `attachment; filename="World Imagery.zip"; filename*=UTF-8''World%20Imagery.zip` },
+            },
+          },
+          content: { 'application/zip': { schema: z.string().openapi({ format: 'binary' }) } },
+        },
         404: notFound,
       },
     },
