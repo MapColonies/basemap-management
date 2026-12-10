@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.1](https://github.com/MapColonies/basemap-management/compare/v1.2.0...v1.2.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* export ([#76](https://github.com/MapColonies/basemap-management/issues/76)) ([608b0fd](https://github.com/MapColonies/basemap-management/commit/608b0fd68123bd1b276732a266e3ffa0b5922a22))
+* fallback mode (MAPCO-12816) ([#71](https://github.com/MapColonies/basemap-management/issues/71)) ([94035d0](https://github.com/MapColonies/basemap-management/commit/94035d0514fabaf0c42473a0b5f1f152dc03953f))
+* isForPreview should be symetric to isCurrent in migration ([#74](https://github.com/MapColonies/basemap-management/issues/74)) ([b7ca214](https://github.com/MapColonies/basemap-management/commit/b7ca214bca32dfe5838aed213935cc4f42240719))
+* move sniffing and basemapID generation to app-shared (MAPCO-12995) ([#73](https://github.com/MapColonies/basemap-management/issues/73)) ([8adc7f3](https://github.com/MapColonies/basemap-management/commit/8adc7f37e9612e09282ce85d6b0681b7e2d2607c))
+* role transfer and 409 mapping ([#75](https://github.com/MapColonies/basemap-management/issues/75)) ([e48b122](https://github.com/MapColonies/basemap-management/commit/e48b122f6bfde07aad2f2d6de63a1ea89a1f1e7b))
+* upload limit (MAPCO-11731) ([#77](https://github.com/MapColonies/basemap-management/issues/77)) ([ba82235](https://github.com/MapColonies/basemap-management/commit/ba82235bc944dbd895fcabb7c162f0c4ed13bee0))
+
 ## [1.2.0](https://github.com/MapColonies/basemap-management/compare/v1.1.1...v1.2.0) (2026-12-02)
 
 
