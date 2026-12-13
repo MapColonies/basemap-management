@@ -2,6 +2,7 @@ import { jsLogger, type Logger } from '@map-colonies/js-logger';
 import { describe, beforeEach, it, expect, vi, type MockInstance } from 'vitest';
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
+import { generateBasemapId } from '@map-colonies/app-shared/node';
 import { BasemapsManager } from '@src/basemaps/models/basemapsManager';
 import type { IConfigServerClient } from '@src/clients/configServer/configServerClient';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
@@ -171,9 +172,10 @@ describe('BasemapsManager', () => {
 
   describe('#update', () => {
     it('fully replaces an existing basemap', async () => {
-      const created = await manager.create(writeInput());
+      const layers = [distinctLayer()];
+      const created = await manager.create(writeInput({ layers }));
 
-      const updated = await manager.update(created.id, writeInput({ name: 'Renamed' }));
+      const updated = await manager.update(created.id, writeInput({ name: 'Renamed', layers }));
 
       expect(updated.id).toBe(created.id);
       expect(updated.name).toBe('Renamed');
@@ -440,13 +442,120 @@ describe('BasemapsManager', () => {
       await expect(manager.list()).resolves.toHaveLength(1);
     });
 
-    it('should keep a basemap id stable when its layers change', async () => {
-      const created = await manager.create(writeInput({ layers: [distinctLayer()] }));
+    it('should re-derive the id when a layer is added, replacing the entry in place', async () => {
+      const first = distinctLayer();
+      const second = distinctLayer({ id: 'layer-2', order: 1 });
+      const created = await manager.create(writeInput({ layers: [first] }));
 
-      const updated = await manager.update(created.id, writeInput({ layers: [distinctLayer(), distinctLayer({ id: 'layer-2', order: 1 })] }));
+      const updated = await manager.update(created.id, writeInput({ layers: [first, second] }));
 
-      expect(updated.id).toBe(created.id);
+      expect(updated.id).toBe(generateBasemapId([first, second]));
+      expect(updated.id).not.toBe(created.id);
       expect(configServerClient.document.basemaps).toHaveLength(1);
+      await expect(manager.getById(created.id)).rejects.toMatchObject({ statusCode: 404 });
+      await expect(manager.getById(updated.id)).resolves.toMatchObject({ id: updated.id });
+    });
+
+    it('should re-derive the id when a layer is removed', async () => {
+      const first = distinctLayer();
+      const second = distinctLayer({ id: 'layer-2', order: 1 });
+      const created = await manager.create(writeInput({ layers: [first, second] }));
+
+      const updated = await manager.update(created.id, writeInput({ layers: [first] }));
+
+      expect(updated.id).toBe(generateBasemapId([first]));
+      expect(configServerClient.document.basemaps).toHaveLength(1);
+    });
+
+    it('should re-derive the id when a layer source is replaced', async () => {
+      const original = distinctLayer();
+      const created = await manager.create(writeInput({ layers: [original] }));
+
+      const updated = await manager.update(created.id, writeInput({ layers: [{ ...original, source: distinctLayer().source }] }));
+
+      expect(updated.id).not.toBe(created.id);
+      expect(configServerClient.document.basemaps).toHaveLength(1);
+    });
+
+    it('should keep the id when only properties outside the id derivation change', async () => {
+      const first = distinctLayer();
+      const second = distinctLayer({ id: 'layer-2', order: 1 });
+      const created = await manager.create(writeInput({ layers: [first, second] }));
+
+      const updated = await manager.update(
+        created.id,
+        writeInput({
+          name: 'Renamed',
+          thumbnail: { url: 'https://example.com/other.png' },
+          isCurrent: true,
+          isForPreview: true,
+          layers: [
+            { ...second, order: 0, opacity: 0.25, shouldBeUsedInModelDraping: true },
+            { ...first, id: 'renamed-layer', order: 1, opacity: 0.5 },
+          ],
+        })
+      );
+
+      expect(updated).toMatchObject({ id: created.id, name: 'Renamed', isCurrent: true, isForPreview: true });
+      expect(configServerClient.document.basemaps).toHaveLength(1);
+    });
+
+    it('should keep the entry at its position in the collection when the id changes', async () => {
+      const layers = [distinctLayer()];
+      const before = await manager.create(writeInput({ name: 'before', layers: [distinctLayer()] }));
+      const target = await manager.create(writeInput({ name: 'target', layers }));
+      const after = await manager.create(writeInput({ name: 'after', layers: [distinctLayer()] }));
+
+      const updated = await manager.update(target.id, writeInput({ name: 'target', layers: [...layers, distinctLayer({ id: 'l2', order: 1 })] }));
+
+      expect((configServerClient.document.basemaps as PersistedBasemap[]).map((basemap) => basemap.id)).toEqual([before.id, updated.id, after.id]);
+    });
+
+    it('should carry the role assignments over to the new id', async () => {
+      const layers = [distinctLayer()];
+      const other = await manager.create(writeInput({ name: 'other', layers: [distinctLayer()] }));
+      const created = await manager.create(writeInput({ isCurrent: true, isForPreview: true, layers }));
+
+      const updated = await manager.update(
+        created.id,
+        writeInput({ isCurrent: true, isForPreview: true, layers: [...layers, distinctLayer({ id: 'l2', order: 1 })] })
+      );
+
+      expect(updated).toMatchObject({ isCurrent: true, isForPreview: true });
+      expect((await manager.list()).map(({ id, isCurrent, isForPreview }) => ({ id, isCurrent, isForPreview }))).toEqual([
+        { id: other.id, isCurrent: false, isForPreview: false },
+        { id: updated.id, isCurrent: true, isForPreview: true },
+      ]);
+    });
+
+    it('should reject an update whose new id belongs to another basemap, leaving both untouched', async () => {
+      const occupiedLayers = [distinctLayer()];
+      const occupant = await manager.create(writeInput({ name: 'Occupant', layers: occupiedLayers }));
+      const target = await manager.create(writeInput({ name: 'Target', layers: [distinctLayer()] }));
+      const before = structuredClone(configServerClient.document);
+      saveSpy.mockClear();
+
+      await expect(manager.update(target.id, writeInput({ name: 'Target', layers: occupiedLayers }))).rejects.toMatchObject({
+        statusCode: 409,
+        message: `another basemap already has the set of layer sources this update would give basemap "${target.id}" (id "${occupant.id}"); basemap ids are derived from their layers, so edit or delete that basemap first`,
+      });
+      expect(saveSpy).not.toHaveBeenCalled();
+      expect(configServerClient.document).toEqual(before);
+    });
+
+    it('should reject the loser of a concurrent create and update that claim the same id', async () => {
+      const layers = [distinctLayer()];
+      const target = await manager.create(writeInput({ name: 'Target', layers: [distinctLayer()] }));
+
+      const results = await Promise.allSettled([
+        manager.create(writeInput({ name: 'Created', layers })),
+        manager.update(target.id, writeInput({ name: 'Updated', layers })),
+      ]);
+
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(results.find((result) => result.status === 'rejected')?.reason).toMatchObject({ statusCode: 409 });
+      const stored = configServerClient.document.basemaps as PersistedBasemap[];
+      expect(stored.filter((basemap) => basemap.id === generateBasemapId(layers))).toHaveLength(1);
     });
 
     it('should derive the id from the layer sources, ignoring order, duplicates and layer metadata', async () => {
@@ -482,14 +591,18 @@ describe('BasemapsManager', () => {
       expect(recreated.id).toBe(created.id);
     });
 
-    it('should keep existing uuid-style basemap ids readable and updatable', async () => {
+    it('should keep existing uuid-style basemap ids readable, and migrate them to a derived id on update', async () => {
       const legacy = storedBasemap('0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0');
       configServerClient.document.basemaps = [legacy];
 
+      await expect(manager.getById(legacy.id)).resolves.toMatchObject({ id: legacy.id });
+
       const updated = await manager.update(legacy.id, writeInput({ name: 'Renamed', layers: [LAYER] }));
 
-      expect(updated.id).toBe(legacy.id);
-      await expect(manager.getById(legacy.id)).resolves.toMatchObject({ name: 'Renamed' });
+      expect(updated.id).toBe(generateBasemapId([LAYER]));
+      expect(configServerClient.document.basemaps).toHaveLength(1);
+      await expect(manager.getById(updated.id)).resolves.toMatchObject({ name: 'Renamed' });
+      await expect(manager.getById(legacy.id)).rejects.toMatchObject({ statusCode: 404 });
     });
 
     it('should move isCurrent and isForPreview independently of each other', async () => {
@@ -505,10 +618,11 @@ describe('BasemapsManager', () => {
     });
 
     it('should move isCurrent on update, clearing it from the previous owner', async () => {
+      const layers = [distinctLayer()];
       const a = await manager.create(writeInput({ isCurrent: true }));
-      const b = await manager.create(writeInput());
+      const b = await manager.create(writeInput({ layers }));
 
-      await manager.update(b.id, writeInput({ isCurrent: true }));
+      await manager.update(b.id, writeInput({ isCurrent: true, layers }));
 
       expect((await manager.getById(a.id)).isCurrent).toBe(false);
       expect((await manager.getById(b.id)).isCurrent).toBe(true);
@@ -553,9 +667,10 @@ describe('BasemapsManager', () => {
       it('should resolve the conflict when a write claims the role, through the existing automatic reassignment', async () => {
         configServerClient.document.basemaps = [storedBasemap('a', { isForPreview: true }), storedBasemap('b', { isForPreview: true })];
 
-        await manager.update('a', writeInput({ name: 'a', isForPreview: true, layers: [LAYER] }));
+        const updated = await manager.update('a', writeInput({ name: 'a', isForPreview: true, layers: [LAYER] }));
 
-        expect((await manager.list()).filter((basemap) => basemap.isForPreview).map((basemap) => basemap.id)).toEqual(['a']);
+        expect(updated.id).toBe(generateBasemapId([LAYER]));
+        expect((await manager.list()).filter((basemap) => basemap.isForPreview).map((basemap) => basemap.id)).toEqual([updated.id]);
       });
 
       it('should check the complete outgoing document: an invalid stored entry still holding isCurrent blocks a new owner', async () => {

@@ -416,6 +416,38 @@ describe('BASEMAP_FALLBACK_MODE', () => {
       expect((await restartedSender.listBasemaps()).body as unknown[]).toHaveLength(FALLBACK_BASEMAPS.length + 1);
     });
 
+    it('re-derives the id on an update that changes the layers, leaving one entry in the file-backed store', async () => {
+      const { id: fixtureId, ...fixture } = currentBasemap;
+      const writeInput = { ...fixture, layers: fixture.layers.filter((layer) => !UNRESOLVED_LAYER_IDS.includes(layer.id)) };
+      const createResponse = await requestSender.createBasemap({
+        requestBody: { ...writeInput, name: 'Composed in fallback mode' } as unknown as components['schemas']['basemapWriteInput'],
+      });
+      const created = createResponse.body as Basemap;
+      const addedLayer = {
+        id: 'added-external',
+        order: writeInput.layers.length,
+        opacity: 1,
+        source: { type: 'EXTERNAL', details: { protocol: 'XYZ', name: 'added', url: 'https://tiles.example.com/added/{z}/{x}/{y}.png' } },
+      };
+
+      const updateResponse = await requestSender.updateBasemap({
+        pathParams: { basemapId: created.id },
+        requestBody: { ...writeInput, layers: [...writeInput.layers, addedLayer] } as unknown as components['schemas']['basemapWriteInput'],
+      });
+
+      expect(updateResponse.status).toBe(httpStatusCodes.OK);
+      const updated = updateResponse.body as Basemap;
+      expect(updated.id).not.toBe(created.id);
+      expect((await requestSender.getBasemap({ pathParams: { basemapId: created.id } })).status).toBe(httpStatusCodes.NOT_FOUND);
+      expect((await requestSender.getBasemap({ pathParams: { basemapId: fixtureId } })).status).toBe(httpStatusCodes.OK);
+
+      const [restartedApp] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+      const restartedSender = await createRequestSender<paths, operations>('openapi3.yaml', restartedApp);
+
+      expect((await restartedSender.getBasemap({ pathParams: { basemapId: updated.id } })).status).toBe(httpStatusCodes.OK);
+      expect((await restartedSender.listBasemaps()).body as unknown[]).toHaveLength(FALLBACK_BASEMAPS.length + 1);
+    });
+
     it('exports a fixture basemap without network access and validates the package back on import', async () => {
       const exportResponse = await request(app).get(`/basemaps/${compositeBasemap.id}/export`).buffer(true).parse(binaryParser);
 

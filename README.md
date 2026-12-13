@@ -97,6 +97,8 @@ Then open the Swagger UI at <http://localhost:8080/docs/api/> (raw spec: `/docs/
 | --- | --- |
 | `npm run start:dev` | Build and run in offline-config mode with source maps |
 | `npm start` | Build and run |
+| `npm run start:fallback` | Build and run in [fallback mode](#running-fallback-mode-locally), persisting basemaps to `config/local-fallback-basemaps.json` |
+| `npm run reset:fallback` | Delete that local fallback file, so the next fallback start reinitializes from `BASE_MAPS`. Stop the service first |
 | `npm run build` | Clean, regenerate `openapi3.yaml` and the OpenAPI types, compile to `dist/`, copy assets |
 | `npm run generate:openapi` | Regenerate `openapi3.yaml` from the Zod schemas ([OpenAPI contract](#openapi-contract)). Run after any schema or route-documentation change. |
 | `npm run generate:openapi:check` | Fail if the committed `openapi3.yaml` is out of date |
@@ -249,7 +251,8 @@ Liveness: `GET /liveness` (served at the root, outside `/basemaps`).
 - Catalog layers need a non-empty `uniqueness.productId` and a known `productType` (`Orthophoto`, `OrthophotoHistory`, `OrthophotoBest`, `RasterMap`, `RasterMapBest`, `RasterAid`, `RasterAidBest`, `RasterVector`, `RasterVectorBest`).
 - External layers need `protocol` (`XYZ`, `WMTS`, `WMS`, `OSM`), `name` and `url`.
 - **Default roles:** at most one Basemap has `isCurrent=true` and at most one has `isForPreview=true`. Setting a flag to `true` on create or update clears it from the previous owner in the same write. The two flags are independent.
-- `PUT` replaces the whole Basemap. `id` is server-assigned (a UUID on create); the body has no `id` field.
+- **Identity:** `id` is server-assigned and never part of the body. It is derived deterministically from the set of the Basemap's layer sources (catalog resources by `productId` + `productType`, external layers by `url`), through `generateBasemapId` in `@map-colonies/app-shared/node`; layer ids, order, opacity, name, thumbnail and roles play no part in it.
+- `PUT` replaces the whole Basemap. The path names the Basemap being replaced; the id of the result is re-derived from the submitted layers, so an update that adds, removes or re-sources a layer replaces that entry with one under a new id, in place and within the same write - the collection never holds both. A Basemap stored under a legacy UUID id moves to a derived id the first time it is updated. If the re-derived id already belongs to another Basemap, the update is rejected with `409` and nothing is written; `catalog-web-app-bff` owns the thumbnail file that follows the new id.
 - Writes accept only the input shape (`CATALOG_RESOURCE` with `uniqueness`, or `EXTERNAL` with `details`) - the output-only `status`, `layer`, and `capabilities` fields are not part of the write contract.
 
 ### Layer source types
@@ -616,9 +619,19 @@ To carry changes made during fallback mode over to config-server once it is avai
 
 If you don't need to keep the fallback-mode changes (e.g. it was only ever serving the pre-populated `BASE_MAPS` data), skip straight to step 3.
 
+### Running fallback mode locally
+
 ```bash
-BASEMAP_FALLBACK_MODE=true BASEMAP_FALLBACK_STORAGE_PATH=./basemaps.local.json npm run start:fallback
+npm run start:fallback
 ```
+
+It persists to `config/local-fallback-basemaps.json` - git-ignored (`config/local*.json`) and outside `dist/`, so `npm run build`, which cleans `dist/`, cannot wipe it. The VS Code launch configuration **Server (fallback mode)** ([.vscode/launch.json](.vscode/launch.json)) points at that same file, so a terminal run and a debug session share one store and data survives switching between them. An existing file always wins over `BASE_MAPS`; delete it to reinitialize from `baseMaps.basemaps` in `config/local-development.json`:
+
+```bash
+npm run reset:fallback
+```
+
+**Stop the running service first.** The reset discards every locally persisted basemap change - everything created, edited or deleted through the API since the file was written - and it cannot be undone. A service still running keeps its state in memory and writes it back on the next change, so resetting underneath it either resurrects the old data or leaves the two out of step. The script only ever touches `config/local-fallback-basemaps.json`; deployed fallback storage (`BASEMAP_FALLBACK_STORAGE_PATH`, `/data/basemaps/basemaps.json` under Helm) is a different path and is never involved. It exits successfully when the file is already gone.
 
 ## Development notes
 

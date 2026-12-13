@@ -251,21 +251,46 @@ describe('basemaps', () => {
       expect((refreshed.body as { name: string }).name).toBe('Original');
     });
 
-    it('keeps a basemap id stable when its layers change', async () => {
+    it('re-derives the basemap id when its layers change, replacing the entry under the original id', async () => {
       const thumbnail = readyThumbnail();
       const created = await requestSender.createBasemap({
-        requestBody: { name: 'Stable', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('before')] },
+        requestBody: { name: 'Composed', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('before')] },
       });
       const basemapId = (created.body as { id: string }).id;
 
       const response = await requestSender.updateBasemap({
         pathParams: { basemapId },
-        requestBody: { name: 'Stable', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('after')] },
+        requestBody: { name: 'Composed', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('after')] },
       });
 
       expect(response.status).toBe(httpStatusCodes.OK);
-      expect((response.body as { id: string }).id).toBe(basemapId);
-      expect((response.body as { id: string }).id).not.toBe(generateBasemapId([externalLayer('after')]));
+      const updatedId = (response.body as { id: string }).id;
+      expect(updatedId).toBe(generateBasemapId([externalLayer('after')]));
+      expect(updatedId).not.toBe(basemapId);
+      expect(configServerClient.document.basemaps).toHaveLength(1);
+      expect((await requestSender.getBasemap({ pathParams: { basemapId } })).status).toBe(httpStatusCodes.NOT_FOUND);
+      expect((await requestSender.getBasemap({ pathParams: { basemapId: updatedId } })).status).toBe(httpStatusCodes.OK);
+    });
+
+    it('rejects with 409 an update whose new layer composition belongs to another basemap', async () => {
+      const thumbnail = readyThumbnail();
+      const occupant = await requestSender.createBasemap({
+        requestBody: { name: 'Occupant', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('occupied')] },
+      });
+      const target = await requestSender.createBasemap({
+        requestBody: { name: 'Target', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('target')] },
+      });
+      const basemapId = (target.body as { id: string }).id;
+      const before = structuredClone(configServerClient.document);
+
+      const response = await requestSender.updateBasemap({
+        pathParams: { basemapId },
+        requestBody: { name: 'Target', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('occupied')] },
+      });
+
+      expect(response.status).toBe(httpStatusCodes.CONFLICT);
+      expect((response.body as { message: string }).message).toContain((occupant.body as { id: string }).id);
+      expect(configServerClient.document).toEqual(before);
     });
 
     it('surfaces a config-server failure as an error response rather than hanging', async () => {
