@@ -74,15 +74,26 @@ class BasemapsManager {
     const input = validateBasemapWriteInput(rawInput);
     const resolvedLayers = await this.resolveForWrite(input.layers);
 
+    const nextId = generateBasemapId(input.layers);
+
     const updated = await this.mutate((basemaps, rawEntries) => {
       assertUnambiguousId(rawEntries, id);
       if (!basemaps.some((candidate) => candidate.id === id)) {
         throw new NotFoundError(`basemap "${id}" was not found`);
       }
-      const merged = basemaps.map((candidate) => (candidate.id === id ? { ...input, id, layers: input.layers.map(toPersistedLayer) } : candidate));
-      const next = applyDefaultRoles(merged, id, { isCurrent: input.isCurrent, isForPreview: input.isForPreview });
-      this.logger.info({ msg: 'basemap updated', basemapId: id });
-      return { next, result: getOrThrow(next, id) };
+      if (nextId !== id) {
+        assertIdIsFree(
+          rawEntries.filter((entry) => (entry as { id?: unknown } | null)?.id !== id),
+          nextId,
+          `another basemap already has the set of layer sources this update would give basemap "${id}" (id "${nextId}"); basemap ids are derived from their layers, so edit or delete that basemap first`
+        );
+      }
+      const merged = basemaps.map((candidate) =>
+        candidate.id === id ? { ...input, id: nextId, layers: input.layers.map(toPersistedLayer) } : candidate
+      );
+      const next = applyDefaultRoles(merged, nextId, { isCurrent: input.isCurrent, isForPreview: input.isForPreview });
+      this.logger.info({ msg: 'basemap updated', basemapId: id, ...(nextId === id ? {} : { newBasemapId: nextId }) });
+      return { next, result: getOrThrow(next, nextId) };
     });
     return assembleBasemap(updated, resolvedLayers);
   }
@@ -189,11 +200,13 @@ function toPersistedLayer({ id, order, opacity, shouldBeUsedInModelDraping, sour
   return { id, order, opacity, shouldBeUsedInModelDraping, source: persistedSource };
 }
 
-function assertIdIsFree(rawEntries: readonly unknown[], id: string): void {
+function assertIdIsFree(
+  rawEntries: readonly unknown[],
+  id: string,
+  message = `a basemap with the same set of layer sources already exists (id "${id}"); basemap ids are derived from their layers, so update that basemap instead of creating a duplicate`
+): void {
   if (rawEntries.some((entry) => (entry as { id?: unknown } | null)?.id === id)) {
-    throw new ConflictError(
-      `a basemap with the same set of layer sources already exists (id "${id}"); basemap ids are derived from their layers, so update that basemap instead of creating a duplicate`
-    );
+    throw new ConflictError(message);
   }
 }
 

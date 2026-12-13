@@ -249,7 +249,8 @@ Liveness: `GET /liveness` (served at the root, outside `/basemaps`).
 - Catalog layers need a non-empty `uniqueness.productId` and a known `productType` (`Orthophoto`, `OrthophotoHistory`, `OrthophotoBest`, `RasterMap`, `RasterMapBest`, `RasterAid`, `RasterAidBest`, `RasterVector`, `RasterVectorBest`).
 - External layers need `protocol` (`XYZ`, `WMTS`, `WMS`, `OSM`), `name` and `url`.
 - **Default roles:** at most one Basemap has `isCurrent=true` and at most one has `isForPreview=true`. Setting a flag to `true` on create or update clears it from the previous owner in the same write. The two flags are independent.
-- `PUT` replaces the whole Basemap. `id` is server-assigned (a UUID on create); the body has no `id` field.
+- **Identity:** `id` is server-assigned and never part of the body. It is derived deterministically from the set of the Basemap's layer sources (catalog resources by `productId` + `productType`, external layers by `url`), through `generateBasemapId` in `@map-colonies/app-shared/node`; layer ids, order, opacity, name, thumbnail and roles play no part in it.
+- `PUT` replaces the whole Basemap. The path names the Basemap being replaced; the id of the result is re-derived from the submitted layers, so an update that adds, removes or re-sources a layer replaces that entry with one under a new id, in place and within the same write - the collection never holds both. A Basemap stored under a legacy UUID id moves to a derived id the first time it is updated. If the re-derived id already belongs to another Basemap, the update is rejected with `409` and nothing is written; `catalog-web-app-bff` owns the thumbnail file that follows the new id.
 - Writes accept only the input shape (`CATALOG_RESOURCE` with `uniqueness`, or `EXTERNAL` with `details`) - the output-only `status`, `layer`, and `capabilities` fields are not part of the write contract.
 
 ### Layer source types

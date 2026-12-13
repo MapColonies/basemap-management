@@ -211,9 +211,9 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
       operationId: 'updateBasemap',
       tags,
       summary:
-        'Fully replace a Basemap. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.',
+        'Fully replace a Basemap. The path identifies the Basemap being replaced; the id of the result is re-derived from the submitted layer sources, exactly as on create, so an update that adds, removes or re-sources a layer replaces the stored entry with one under a new id (changing the name, thumbnail, roles, layer order, opacity or layer ids does not change it). Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there. If the re-derived id already belongs to another Basemap, the update is rejected with 409 and nothing is changed.',
       request: { params, body: { required: true, ...json(schemas.writeInput) } },
-      responses: { 200: { description: 'OK', ...json(schemas.basemap) }, 400: badRequest, 404: notFound, 502: badGateway },
+      responses: { 200: { description: 'OK', ...json(schemas.basemap) }, 400: badRequest, 404: notFound, 409: conflict, 502: badGateway },
     },
     {
       method: 'delete',

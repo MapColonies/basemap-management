@@ -532,7 +532,7 @@ paths:
       operationId: updateBasemap
       tags:
         - basemaps
-      summary: Fully replace a Basemap. Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there.
+      summary: Fully replace a Basemap. The path identifies the Basemap being replaced; the id of the result is re-derived from the submitted layer sources, exactly as on create, so an update that adds, removes or re-sources a layer replaces the stored entry with one under a new id (changing the name, thumbnail, roles, layer order, opacity or layer ids does not change it). Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there. If the re-derived id already belongs to another Basemap, the update is rejected with 409 and nothing is changed.
       parameters:
         - $ref: '#/components/parameters/basemapId'
       requestBody:
@@ -552,6 +552,8 @@ paths:
           $ref: '#/components/responses/badRequest'
         '404':
           $ref: '#/components/responses/notFound'
+        '409':
+          $ref: '#/components/responses/conflict'
         '502':
           $ref: '#/components/responses/badGateway'
     delete:
