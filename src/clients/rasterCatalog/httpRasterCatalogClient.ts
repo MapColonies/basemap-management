@@ -31,6 +31,13 @@ function pickHighestVersion(records: LayerRasterRecord[]): LayerRasterRecord {
   });
 }
 
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return String(error);
+  }
+  return error.cause !== undefined ? `${String(error)}: ${describeError(error.cause)}` : String(error);
+}
+
 function extractRawRecords(response: unknown): Record<string, unknown>[] {
   const data = (response as Record<string, unknown> | undefined)?.[RASTER_TYPENAME];
   if (data === undefined) {
@@ -57,7 +64,11 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
     const requestExecutor: IRequestExecutor = async (url, method, params) => {
       const { data, headers } = params as { data?: string; headers?: Record<string, string> };
       const requestUrl = injection === 'queryParam' && URL.canParse(url) ? withTokenQueryParam(url, accessToken) : url;
-      const requestHeaders = injection === 'header' ? { ...headers, [accessToken.attributeName]: accessToken.tokenValue } : headers;
+      // csw-client sets Content-Length itself (as the XML string's UTF-16 length, not its UTF-8 byte
+      // length), which fetch's own body handling both gets right and requires to be absent - so drop it.
+      const passthroughHeaders = Object.fromEntries(Object.entries(headers ?? {}).filter(([key]) => key.toLowerCase() !== 'content-length'));
+      const requestHeaders =
+        injection === 'header' ? { ...passthroughHeaders, [accessToken.attributeName]: accessToken.tokenValue } : passthroughHeaders;
       const response = await fetch(requestUrl, { method, headers: requestHeaders, body: data });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
@@ -75,7 +86,7 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
       this.cswClient ??= new CswClient(this.rasterCatalogUrl, this.requestExecutor);
       cswClient = this.cswClient;
     } catch (error) {
-      throw new UpstreamServiceError(`Raster PyCSW request failed: ${this.redact(String(error))}`);
+      throw new UpstreamServiceError(`Raster PyCSW request failed: ${this.redact(describeError(error))}`);
     }
 
     const response: unknown = await cswClient
@@ -86,7 +97,7 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
         ],
       })
       .catch((error: unknown) => {
-        throw new UpstreamServiceError(`Raster PyCSW request failed: ${this.redact(String(error))}`);
+        throw new UpstreamServiceError(`Raster PyCSW request failed: ${this.redact(describeError(error))}`);
       });
 
     const rawMatches = extractRawRecords(response);
