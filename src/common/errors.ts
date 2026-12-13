@@ -23,6 +23,12 @@ export class NotFoundError extends AppHttpError {
   }
 }
 
+export class ConflictError extends AppHttpError {
+  public constructor(message: string) {
+    super(StatusCodes.CONFLICT, message);
+  }
+}
+
 export class UpstreamServiceError extends AppHttpError {
   public constructor(message: string) {
     super(StatusCodes.BAD_GATEWAY, message);

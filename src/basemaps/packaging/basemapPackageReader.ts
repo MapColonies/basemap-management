@@ -1,8 +1,7 @@
 import jsZip from 'jszip';
 import { Domain } from '@map-colonies/types';
-import { SourceType } from '@map-colonies/app-shared';
+import { SourceType, sniffImageMimeType } from '@map-colonies/app-shared';
 import { ValidationError } from '@common/errors';
-import { sniffImageMimeType } from '../thumbnails/imageFormat';
 import { findLayerConflicts } from '../models/basemapInvariants';
 import { PROTOCOLS } from '../models/types';
 import type { BasemapLayerInput, ImportPackageThumbnail, PortableBasemap } from '../models/types';

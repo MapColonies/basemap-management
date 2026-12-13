@@ -52,7 +52,7 @@
     "tokenValue": ""
   },
   "uploadLimits": {
-    "importPackageMaxSizeBytes": 10485760
+    "maxSizeBytes": 2097152
   },
   "fallback": {
     "storagePath": "/data/basemaps/basemaps.json"

@@ -4,7 +4,7 @@ import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
 import { Status } from '@src/basemaps/models/types';
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
-import { BasemapImportExportManager } from '@src/basemaps/models/basemapImportExportManager';
+import { BasemapImportExportManager, type BasemapExportPackage } from '@src/basemaps/models/basemapImportExportManager';
 import { BasemapsManager } from '@src/basemaps/models/basemapsManager';
 import { writeBasemapPackage } from '@src/basemaps/packaging/basemapPackageWriter';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
@@ -27,9 +27,9 @@ const RESOLVED_LAYER = {
 };
 const CAPABILITY = { id: WMTS_LINK_NAME, format: ['image/jpeg'], style: [{ value: 'default', isDefault: 'true' }], tileMatrixSet: [], url: [] };
 
-async function readExportedPackage(zipBuffer: Buffer): Promise<{ manifest: Record<string, unknown>; entryNames: string[] }> {
+async function readExportedPackage(exported: BasemapExportPackage): Promise<{ manifest: Record<string, unknown>; entryNames: string[] }> {
   const jsZip = (await import('jszip')).default;
-  const zip = await jsZip.loadAsync(zipBuffer);
+  const zip = await jsZip.loadAsync(exported.archive);
   const manifest = JSON.parse(await zip.file('basemap.json')!.async('string')) as Record<string, unknown>;
   return { manifest, entryNames: Object.keys(zip.files) };
 }
@@ -77,13 +77,40 @@ describe('BasemapImportExportManager', () => {
         vi.fn(async () => Promise.resolve(new Response(buildPngBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
       );
 
-      const zipBuffer = await manager.exportBasemap(existingBasemap.id);
+      const { archive } = await manager.exportBasemap(existingBasemap.id);
       const jsZip = (await import('jszip')).default;
-      const zip = await jsZip.loadAsync(zipBuffer);
+      const zip = await jsZip.loadAsync(archive);
       const manifest = JSON.parse(await zip.file('basemap.json')!.async('string')) as { layers: { source: unknown }[] };
 
       expect(manifest.layers[0]?.source).toEqual({ type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness: KNOWN_UNIQUENESS });
       expect(rasterCatalogClient.resolveLayer).not.toHaveBeenCalled();
+
+      vi.unstubAllGlobals();
+    });
+
+    it('names the package after the basemap, not after its derived id', async () => {
+      const basemap = await basemapsManager.create({
+        name: 'מפת בסיס עולמית',
+        thumbnail: { url: 'https://example.com/thumb.png' },
+        isCurrent: false,
+        isForPreview: false,
+        layers: [
+          {
+            id: 'l1',
+            order: 0,
+            opacity: 1,
+            source: { type: SourceType.EXTERNAL, details: { protocol: 'XYZ', name: 'n', url: 'https://example.com/named/{z}/{x}/{y}' } },
+          },
+        ],
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(buildPngBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
+      );
+
+      const { fileName } = await manager.exportBasemap(basemap.id);
+
+      expect(fileName).toBe('מפת בסיס עולמית.zip');
 
       vi.unstubAllGlobals();
     });
@@ -108,9 +135,9 @@ describe('BasemapImportExportManager', () => {
         vi.fn(async () => Promise.resolve(new Response(buildPngBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
       );
 
-      const zipBuffer = await manager.exportBasemap(basemap.id);
+      const { archive } = await manager.exportBasemap(basemap.id);
 
-      expect(zipBuffer.length).toBeGreaterThan(0);
+      expect(archive.length).toBeGreaterThan(0);
 
       vi.unstubAllGlobals();
     });
@@ -210,8 +237,8 @@ describe('BasemapImportExportManager', () => {
         vi.fn(async () => Promise.resolve(new Response(thumbnail, { status: 200 })))
       );
 
-      const zipBuffer = await manager.exportBasemap(existingBasemap.id);
-      const reparsed = await readBasemapPackage(zipBuffer);
+      const { archive } = await manager.exportBasemap(existingBasemap.id);
+      const reparsed = await readBasemapPackage(archive);
 
       expect(reparsed.portable.thumbnail).toEqual({ file: expectedFile });
       expect(reparsed.portable.name).toBe(existingBasemap.name);
@@ -235,8 +262,8 @@ describe('BasemapImportExportManager', () => {
         vi.fn(async () => Promise.resolve(new Response(thumbnail, { status: 200 })))
       );
 
-      const zipBuffer = await manager.exportBasemap(existingBasemap.id);
-      const review = await manager.validateImport(zipBuffer);
+      const { archive } = await manager.exportBasemap(existingBasemap.id);
+      const review = await manager.validateImport(archive);
 
       expect(review.name).toBe(existingBasemap.name);
       expect(review.thumbnail).toEqual({ url: `data:image/webp;base64,${thumbnail.toString('base64')}` });

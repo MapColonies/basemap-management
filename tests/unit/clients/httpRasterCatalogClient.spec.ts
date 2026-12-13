@@ -11,7 +11,7 @@ function envWith(url: string): IBasemapManagementEnv {
     rasterCatalog: { url, exposureType: 'SERVICE' },
     mapServer: { url: '', exposureType: 'SERVICE' },
     accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '' },
-    uploadLimits: { importPackageMaxSizeBytes: 1 },
+    uploadLimits: { maxSizeBytes: 1 },
     fallbackMode: false,
     fallback: { storagePath: '/tmp/basemaps.json' },
     baseMaps: { basemaps: [] },

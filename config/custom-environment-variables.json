@@ -16,7 +16,7 @@
     "tokenValue": "ACCESS_TOKEN_TOKEN_VALUE"
   },
   "uploadLimits": {
-    "importPackageMaxSizeBytes": "IMPORT_PACKAGE_MAX_SIZE_BYTES"
+    "maxSizeBytes": "UPLOAD_MAX_SIZE_BYTES"
   },
   "fallback": {
     "storagePath": "BASEMAP_FALLBACK_STORAGE_PATH"

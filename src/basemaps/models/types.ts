@@ -7,12 +7,12 @@ import {
   type BasemapWriteInput,
   type CatalogResourceLayerSource,
   type ExternalLayerSource,
+  type ImageMimeType,
   type PersistedBasemap,
   type RasterUniqueness,
 } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { ProductType } from '@map-colonies/types';
-import type { ImageMimeType } from '../thumbnails/imageFormat';
 import type { LayerRasterRecord } from './catalogTypes.ts';
 
 export {

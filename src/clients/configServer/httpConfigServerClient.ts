@@ -1,11 +1,12 @@
 import { inject, injectable } from 'tsyringe';
 import type { Logger } from '@map-colonies/js-logger';
 import { SERVICES } from '@common/constants';
-import { UpstreamServiceError } from '@common/errors';
+import { ConflictError, UpstreamServiceError } from '@common/errors';
 import type { IBasemapManagementEnv } from '@common/env';
 import type { IConfigServerClient, IConfigServerDocument, IConfigServerDocumentWithVersion } from './configServerClient';
 
 const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
 const API_CONFIG_PATH = '/api/config';
 const LATEST_VERSION = 'latest';
 const FIRST_VERSION = 1;
@@ -87,6 +88,11 @@ export class HttpConfigServerClient implements IConfigServerClient {
       throw new UpstreamServiceError(`config-server write failed: ${String(error)}`);
     });
 
+    if (response.status === HTTP_CONFLICT) {
+      throw new ConflictError(
+        `the "${this.configName}" document changed while this request was being handled (version ${requestVersion} is no longer the latest) - retry the request`
+      );
+    }
     if (!response.ok) {
       throw new UpstreamServiceError(`config-server returned ${response.status} while writing the "${this.configName}" document`);
     }

@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { inject, injectable } from 'tsyringe';
 import type { Logger } from '@map-colonies/js-logger';
 import { SourceType } from '@map-colonies/app-shared';
+import { generateBasemapId } from '@map-colonies/app-shared/node';
 import { SERVICES } from '@common/constants';
-import { CorruptPersistedDataError, NotFoundError, ValidationError } from '@common/errors';
+import { ConflictError, CorruptPersistedDataError, NotFoundError, ValidationError } from '@common/errors';
 import { CONFIG_SERVER_CLIENT, type IConfigServerClient, type IConfigServerDocument } from '@src/clients/configServer/configServerClient';
 import { applyDefaultRoles } from './defaultRolePolicy';
 import { findCollectionConflicts, findLayerConflicts } from './basemapInvariants';
@@ -51,8 +51,10 @@ class BasemapsManager {
     const input = validateBasemapWriteInput(rawInput);
     const resolvedLayers = await this.resolveForWrite(input.layers);
 
-    const created = await this.mutate((basemaps) => {
-      const id = randomUUID();
+    const id = generateBasemapId(input.layers);
+
+    const created = await this.mutate((basemaps, rawEntries) => {
+      assertIdIsFree(rawEntries, id);
       const persisted: PersistedBasemap = {
         id,
         name: input.name,
@@ -185,6 +187,14 @@ function toPersistedLayer({ id, order, opacity, shouldBeUsedInModelDraping, sour
         }
       : { type: source.type, details: source.details };
   return { id, order, opacity, shouldBeUsedInModelDraping, source: persistedSource };
+}
+
+function assertIdIsFree(rawEntries: readonly unknown[], id: string): void {
+  if (rawEntries.some((entry) => (entry as { id?: unknown } | null)?.id === id)) {
+    throw new ConflictError(
+      `a basemap with the same set of layer sources already exists (id "${id}"); basemap ids are derived from their layers, so update that basemap instead of creating a duplicate`
+    );
+  }
 }
 
 function assertUnambiguousId(rawEntries: readonly unknown[], id: string): void {

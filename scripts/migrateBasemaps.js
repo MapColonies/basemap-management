@@ -20,11 +20,28 @@
  * A basemap whose baseRasterLayers is empty (or missing) is omitted from the output entirely and
  * logged (with its id and title) instead of being migrated as a basemap with zero layers.
  *
+ * The migrated basemap does NOT keep its legacy id: ids are derived from the migrated layers with
+ * `generateBasemapId` from @map-colonies/app-shared/node, exactly as basemap-management derives them
+ * when a basemap is created through the API, so a migrated basemap and an equivalent newly created
+ * one get the same id. Two legacy basemaps that use the same set of layer sources therefore derive
+ * the SAME id; since the collection requires unique ids, the first one is kept, every later one is
+ * reported by name and legacy id and dropped from the output, and the migration exits with code 1.
+ * Legacy ids are still used in all log messages, so the output can be traced back to the input.
+ *
  * Malformed legacy entries are logged and skipped instead of crashing the migration: a `maps[N]` or
  * `baseRasterLayers[N]` entry that isn't an object (null, a primitive or an array) is skipped, a non-array
  * baseRasterLayers is treated as empty, and non-object layer `options` are ignored. A basemap left with no
  * layers this way is omitted like an empty one. An input whose top level isn't an object, or whose `maps`
  * isn't an array, is rejected with an error (exit code 1) and nothing is written.
+ *
+ * The legacy `isCurrent`/`isForPreview` flags are both carried over (missing means false). The old format
+ * lets any number of basemaps claim either flag, while the collection allows at most one owner per flag,
+ * so each flag is deduped on its own - the LAST basemap claiming it keeps it, every earlier one is reset
+ * to false and the whole group is reported by legacy id. Because the flags are independent, one basemap
+ * may keep both. A role owner dropped for having no layers or for failing schema validation takes its flag
+ * with it, leaving the output with no owner for that flag, which the collection permits. A role owner
+ * dropped as a DUPLICATE id is different: it is the same basemap as the entry kept in its place, so its
+ * flags are transferred to that entry and the transfer is reported.
  *
  * baseRasterLayers[N].type may carry a `_LAYER` suffix (e.g. `XYZ_LAYER`) in the old format; it's
  * stripped before the WMTS check and before being used as the migrated layer's protocol. A layer with a missing,
@@ -39,12 +56,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { SourceType, PersistedBasemapSchema, BASEMAP_SUPPORTED_PROTOCOLS } = require('@map-colonies/app-shared');
+const { generateBasemapId } = require('@map-colonies/app-shared/node');
 const { Domain } = require('@map-colonies/types');
 
 const PROTOCOLS = new Set(BASEMAP_SUPPORTED_PROTOCOLS);
 const TILE_MATRIX_SET_TOKEN = '{TileMatrixSet}';
 const LAYER_TYPE_SUFFIX = '_LAYER';
 const RESOLVE_WMTS_AS_EXTERNAL_ARG = '--resolve-wmts-as-external';
+const ROLE_FLAGS = ['isCurrent', 'isForPreview'];
 const BOOLEAN_VALUES = new Map([
   ['true', true],
   ['false', false],
@@ -226,24 +245,71 @@ function getLayerEntries(oldBasemap, warnings) {
 }
 
 function migrateBasemap({ oldBasemap, layerEntries }, options, warnings) {
+  const layers = layerEntries.map(({ oldLayer, location }) => migrateLayer(oldLayer, location, options, warnings));
   return {
-    id: oldBasemap.id,
-    name: oldBasemap.title,
-    isCurrent: oldBasemap.isCurrent ?? false,
-    isForPreview: false,
-    thumbnail: { url: oldBasemap.thumbnail },
-    layers: layerEntries.map(({ oldLayer, location }) => migrateLayer(oldLayer, location, options, warnings)),
+    legacyId: oldBasemap.id,
+    title: oldBasemap.title,
+    basemap: {
+      id: generateBasemapId(layers),
+      name: oldBasemap.title,
+      isCurrent: oldBasemap.isCurrent ?? false,
+      isForPreview: oldBasemap.isForPreview ?? false,
+      thumbnail: { url: oldBasemap.thumbnail },
+      layers,
+    },
   };
 }
 
-/** Mirrors `applyDefaultRoles`: only the last basemap with isCurrent=true keeps it. */
-function dedupeCurrentOwner(basemaps, warnings) {
-  const currentOwners = basemaps.filter((basemap) => basemap.isCurrent);
-  if (currentOwners.length > 1) {
-    warnings.push(`${currentOwners.length} basemaps had isCurrent=true (${currentOwners.map((b) => b.id).join(', ')}) - keeping only the last one`);
+/**
+ * Mirrors `applyDefaultRoles`, where the newest assignment wins: only the LAST basemap carrying
+ * the flag keeps it. The two role flags are deduped independently, so the same basemap can keep
+ * both, and a collection with no owner for either flag is left alone (zero owners is valid).
+ */
+function dedupeRoleOwner(entries, flag, warnings) {
+  const owners = entries.filter((entry) => entry.basemap[flag]);
+  if (owners.length > 1) {
+    warnings.push(`${owners.length} basemaps had ${flag}=true (${owners.map((entry) => entry.legacyId).join(', ')}) - keeping only the last one`);
   }
-  const lastCurrentId = currentOwners.at(-1)?.id;
-  return basemaps.map((basemap) => (basemap.isCurrent && basemap.id !== lastCurrentId ? { ...basemap, isCurrent: false } : basemap));
+  const lastOwner = owners.at(-1);
+  return entries.map((entry) => (entry.basemap[flag] && entry !== lastOwner ? { ...entry, basemap: { ...entry.basemap, [flag]: false } } : entry));
+}
+
+function dedupeRoleOwners(entries, warnings) {
+  return ROLE_FLAGS.reduce((current, flag) => dedupeRoleOwner(current, flag, warnings), entries);
+}
+
+function transferRolesFromDuplicates(kept, duplicates) {
+  const transfers = [];
+  const overrides = new Map();
+  for (const { entry, original } of duplicates) {
+    for (const flag of ROLE_FLAGS) {
+      if (entry.basemap[flag]) {
+        overrides.set(original, { ...overrides.get(original), [flag]: true });
+        transfers.push({ entry, original, flag });
+      }
+    }
+  }
+  const updated = kept.map((entry) => {
+    const override = overrides.get(entry);
+    return override === undefined ? entry : { ...entry, basemap: { ...entry.basemap, ...override } };
+  });
+  return { kept: updated, transfers };
+}
+
+function splitDuplicateIds(entries) {
+  const kept = [];
+  const duplicates = [];
+  const byId = new Map();
+  for (const entry of entries) {
+    const original = byId.get(entry.basemap.id);
+    if (original === undefined) {
+      byId.set(entry.basemap.id, entry);
+      kept.push(entry);
+    } else {
+      duplicates.push({ entry, original });
+    }
+  }
+  return { kept, duplicates };
 }
 
 function failWithUsage(message) {
@@ -296,18 +362,21 @@ function main() {
   });
 
   let migrated = migratableBasemaps.map((oldBasemap) => migrateBasemap(oldBasemap, { resolveWmtsAsExternal }, warnings));
-  migrated = dedupeCurrentOwner(migrated, warnings);
+  migrated = dedupeRoleOwners(migrated, warnings);
 
-  const valid = [];
+  const parsed = [];
   const failed = [];
-  for (const basemap of migrated) {
-    const result = PersistedBasemapSchema.safeParse(basemap);
+  for (const entry of migrated) {
+    const result = PersistedBasemapSchema.safeParse(entry.basemap);
     if (result.success) {
-      valid.push(result.data);
+      parsed.push({ ...entry, basemap: result.data });
     } else {
-      failed.push({ id: basemap.id, name: basemap.name, issues: result.error.issues });
+      failed.push({ legacyId: entry.legacyId, name: entry.title, issues: result.error.issues });
     }
   }
+  const { kept: deduped, duplicates } = splitDuplicateIds(parsed);
+  const { kept, transfers } = transferRolesFromDuplicates(deduped, duplicates);
+  const valid = kept.map((entry) => entry.basemap);
 
   fs.writeFileSync(path.resolve(output), JSON.stringify({ basemaps: valid }, null, 2));
 
@@ -318,16 +387,27 @@ function main() {
     console.warn(`warning: ${warning}`);
   }
   for (const failure of failed) {
-    console.error(`error: basemap "${failure.name}" (${failure.id}) failed schema validation and was dropped from the output:`);
+    console.error(`error: basemap "${failure.name}" (${failure.legacyId}) failed schema validation and was dropped from the output:`);
     for (const issue of failure.issues) {
       console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
     }
   }
+  for (const { entry, original } of duplicates) {
+    console.error(
+      `error: basemap "${entry.title}" (${entry.legacyId}) has the same set of layer sources as basemap "${original.title}" (${original.legacyId}), so both derive the id "${entry.basemap.id}" - kept "${original.title}" and dropped "${entry.title}" from the output`
+    );
+  }
+  for (const { entry, original, flag } of transfers) {
+    console.warn(
+      `warning: dropped duplicate "${entry.title}" (${entry.legacyId}) had ${flag}=true - transferred to the basemap kept in its place, "${original.title}" (${original.legacyId})`
+    );
+  }
+  const duplicatesClause = duplicates.length > 0 ? `, ${duplicates.length} dropped as duplicate ids` : '';
   console.log(
-    `migrated ${valid.length}/${oldBasemaps.length} basemaps (${emptyBasemaps.length} omitted for having no baseRasterLayers, resolveWmtsAsExternal=${resolveWmtsAsExternal}) -> ${output}`
+    `migrated ${valid.length}/${oldBasemaps.length} basemaps (${emptyBasemaps.length} omitted for having no baseRasterLayers${duplicatesClause}, resolveWmtsAsExternal=${resolveWmtsAsExternal}) -> ${output}`
   );
 
-  if (failed.length > 0) {
+  if (failed.length > 0 || duplicates.length > 0) {
     process.exitCode = 1;
   }
 }

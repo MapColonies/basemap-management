@@ -29,13 +29,29 @@ async function workingResolver(resolveLayer?: IRasterCatalogClient['resolveLayer
   );
 }
 
+let distinctLayerCounter = 0;
+
+function distinctLayer(overrides: Partial<BasemapLayerInput> = {}): BasemapLayerInput {
+  distinctLayerCounter += 1;
+  return {
+    id: 'layer-1',
+    order: 0,
+    opacity: 1,
+    source: {
+      type: SourceType.EXTERNAL,
+      details: { protocol: 'XYZ', name: 'distinct', url: `https://tiles.example.com/${distinctLayerCounter}/{z}/{x}/{y}.png` },
+    },
+    ...overrides,
+  };
+}
+
 function writeInput(overrides: Partial<BasemapWriteInput> = {}): BasemapWriteInput {
   return {
     name: 'Satellite Europe',
     thumbnail: { url: 'https://example.com/thumb.png' },
     isCurrent: false,
     isForPreview: false,
-    layers: [],
+    layers: [distinctLayer()],
     ...overrides,
   };
 }
@@ -392,10 +408,88 @@ describe('BasemapsManager', () => {
     });
 
     it('should allow the same layer ids and orders in different basemaps', async () => {
-      await manager.create(writeInput({ layers: [LAYER] }));
-      await manager.create(writeInput({ layers: [LAYER] }));
+      await manager.create(writeInput({ layers: [distinctLayer({ id: 'layer-1', order: 0 })] }));
+      await manager.create(writeInput({ layers: [distinctLayer({ id: 'layer-1', order: 0 })] }));
 
       await expect(manager.list()).resolves.toHaveLength(2);
+    });
+
+    it('should reject a create whose layer sources match an existing basemap, leaving it untouched', async () => {
+      const layers = [distinctLayer()];
+      const created = await manager.create(writeInput({ name: 'Original', layers }));
+      saveSpy.mockClear();
+
+      await expect(manager.create(writeInput({ name: 'Duplicate', layers }))).rejects.toMatchObject({
+        statusCode: 409,
+        message: `a basemap with the same set of layer sources already exists (id "${created.id}"); basemap ids are derived from their layers, so update that basemap instead of creating a duplicate`,
+      });
+      expect(saveSpy).not.toHaveBeenCalled();
+      await expect(manager.getById(created.id)).resolves.toMatchObject({ name: 'Original' });
+    });
+
+    it('should reject the loser of two concurrent creates with the same layer sources', async () => {
+      const layers = [distinctLayer()];
+
+      const results = await Promise.allSettled([
+        manager.create(writeInput({ name: 'First', layers })),
+        manager.create(writeInput({ name: 'Second', layers })),
+      ]);
+
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(results.find((result) => result.status === 'rejected')?.reason).toMatchObject({ statusCode: 409 });
+      await expect(manager.list()).resolves.toHaveLength(1);
+    });
+
+    it('should keep a basemap id stable when its layers change', async () => {
+      const created = await manager.create(writeInput({ layers: [distinctLayer()] }));
+
+      const updated = await manager.update(created.id, writeInput({ layers: [distinctLayer(), distinctLayer({ id: 'layer-2', order: 1 })] }));
+
+      expect(updated.id).toBe(created.id);
+      expect(configServerClient.document.basemaps).toHaveLength(1);
+    });
+
+    it('should derive the id from the layer sources, ignoring order, duplicates and layer metadata', async () => {
+      const url = 'https://tiles.example.com/stable/{z}/{x}/{y}.png';
+      const source: BasemapLayerInput['source'] = { type: SourceType.EXTERNAL, details: { protocol: 'XYZ', name: 'a', url } };
+      const other: BasemapLayerInput['source'] = {
+        type: SourceType.CATALOG_RESOURCE,
+        domain: Domain.RASTER,
+        uniqueness: { productId: '1', productType: ProductType.ORTHOPHOTO },
+      };
+      const created = await manager.create(
+        writeInput({
+          name: 'A',
+          layers: [
+            { id: 'a', order: 0, opacity: 1, source },
+            { id: 'b', order: 1, opacity: 1, source: other },
+          ],
+        })
+      );
+      await manager.remove(created.id);
+
+      const recreated = await manager.create(
+        writeInput({
+          name: 'B',
+          thumbnail: { url: 'https://example.com/other.png' },
+          layers: [
+            { id: 'z', order: 0, opacity: 0.2, shouldBeUsedInModelDraping: true, source: other },
+            { id: 'y', order: 1, opacity: 0.3, source },
+          ],
+        })
+      );
+
+      expect(recreated.id).toBe(created.id);
+    });
+
+    it('should keep existing uuid-style basemap ids readable and updatable', async () => {
+      const legacy = storedBasemap('0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0');
+      configServerClient.document.basemaps = [legacy];
+
+      const updated = await manager.update(legacy.id, writeInput({ name: 'Renamed', layers: [LAYER] }));
+
+      expect(updated.id).toBe(legacy.id);
+      await expect(manager.getById(legacy.id)).resolves.toMatchObject({ name: 'Renamed' });
     });
 
     it('should move isCurrent and isForPreview independently of each other', async () => {
