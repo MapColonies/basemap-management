@@ -24,6 +24,8 @@ import { UpstreamServiceError } from '@common/errors';
 import { MAP_SERVER_CAPABILITIES_CLIENT, type IMapServerCapabilitiesClient } from '@src/clients/mapServer/mapServerCapabilitiesClient';
 import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
 
+const UPLOAD_MAX_SIZE_BYTES = 2097152;
+const MULTIPART_ENVELOPE_ALLOWANCE_BYTES = 64 * 1024;
 const KNOWN_PRODUCT_ID = '12345';
 const WMTS_LINK_NAME = '12345-Orthophoto';
 const RESOLVED_LAYER: LayerRasterRecord = {
@@ -676,6 +678,37 @@ describe('basemaps', () => {
       const response = await request(app)
         .post('/basemaps/import/validate')
         .attach('package', packageBuffer, { filename: 'basemap.zip', contentType: 'application/zip' });
+
+      expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
+    });
+
+    it('refuses a package whose declared body length is past the limit, before reading the body', async () => {
+      const oversizedBody = Buffer.alloc(UPLOAD_MAX_SIZE_BYTES + MULTIPART_ENVELOPE_ALLOWANCE_BYTES + 1024);
+
+      const response = await request(app)
+        .post('/basemaps/import/validate')
+        .attach('package', oversizedBody, { filename: 'huge.zip', contentType: 'application/zip' });
+
+      expect(response.status).toBe(httpStatusCodes.REQUEST_TOO_LONG);
+      expect((response.body as { message: string }).message).toContain(String(UPLOAD_MAX_SIZE_BYTES));
+    });
+
+    it('refuses a package one byte past the limit, through the multipart parser', async () => {
+      const justOver = Buffer.alloc(UPLOAD_MAX_SIZE_BYTES + 1);
+
+      const response = await request(app)
+        .post('/basemaps/import/validate')
+        .attach('package', justOver, { filename: 'over.zip', contentType: 'application/zip' });
+
+      expect(response.status).toBe(httpStatusCodes.REQUEST_TOO_LONG);
+    });
+
+    it('lets a package exactly at the limit through to the archive reader', async () => {
+      const atLimit = Buffer.alloc(UPLOAD_MAX_SIZE_BYTES);
+
+      const response = await request(app)
+        .post('/basemaps/import/validate')
+        .attach('package', atLimit, { filename: 'at.zip', contentType: 'application/zip' });
 
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });

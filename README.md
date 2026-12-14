@@ -141,7 +141,7 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `accessToken.injectionType` | `ACCESS_TOKEN_INJECTION_TYPE` | `queryParam` | `queryParam` or `header` (case-insensitive), same as the BFF. As in the BFF, PyCSW requests support both; WMTS capabilities requests support only `queryParam` (`header` logs a warning and sends no token to MapProxy). |
 | `accessToken.tokenValue` | `ACCESS_TOKEN_TOKEN_VALUE` | `''` | MapProxy token. Empty = unauthenticated requests. Never commit it; it is redacted from MapProxy and PyCSW client logs and errors. |
 | `rasterCatalog.url` | `RASTER_CATALOG_URL` | integration PyCSW (`''` in production/test) | Raster PyCSW base URL. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
-| `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `2097152` (2 MiB) | Max upload size: the import package here, and the same ceiling for thumbnails in the BFF. |
+| `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `2097152` (2 MiB) | Max import package size, enforced by the multipart parser on `POST /basemaps/import/validate`. This service is the only one that enforces it. |
 | - | `BASEMAP_FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
 | `fallback.storagePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | `/data/basemaps/basemaps.json` | Where [fallback mode](#fallback-mode) persists its local JSON file. Unused in regular mode. |
 | `baseMaps.basemaps` | `BASE_MAPS` (JSON, `{ "basemaps": [...] }`) | `[]` in `default.json` (and in `production.json`/`test.json`); the 15 sample basemaps live in the git-ignored `config/local-development.json` | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
@@ -161,14 +161,30 @@ The sample basemap collection used by `npm run start:fallback` lives in that sam
 
 The multipart parser limit is `UPLOAD_MAX_SIZE_BYTES` (import is the only multipart route). The import ZIP reader separately caps the archive at 10 entries and 10 MiB uncompressed.
 
-This service is authoritative for the package size, but two other repositories carry a copy of the
-same number and must be changed together with it:
+`UPLOAD_MAX_SIZE_BYTES` is the **only** place the import package limit is configured or checked.
+The BFF streams the multipart body here without reading it and carries no copy of the number;
+catalog-app does not check the file size at all. Changing it here changes it end to end, with no
+other repository to keep in step. An oversized package is refused here with `413`, which the BFF
+forwards verbatim and catalog-app turns into its own localized message.
 
-| Repository | Config key | Environment variable | Helm value | Role |
-| --- | --- | --- | --- | --- |
-| basemap-management | `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `env.uploadMaxSizeBytes` | Authoritative: the multer limit on `POST /basemaps/import/validate`. |
-| catalog-web-app-bff | `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `env.uploadMaxSizeBytes` | Shared ceiling for thumbnail uploads and for the multipart body it streams here; should equal this service's value. |
-| catalog-app | `window._env_.UPLOAD_MAX_SIZE_BYTES` (confd `/configuration/upload/max/size/bytes`) | `CONFIGURATION_UPLOAD_MAX_SIZE_BYTES` | `env.uploadMaxSizeBytes` | Early UX guard only, so the user is told before a doomed upload starts; may be lower, never higher. |
+The limit is enforced twice here, for two different reasons:
+
+- **On the declared `content-length`**, by a middleware in [serverBuilder](src/serverBuilder.ts) that
+  runs before the body is read. The multipart parser only reports `LIMIT_FILE_SIZE` *after* reading
+  the request to its end, so without this a 10 GB body would be transferred in full - and relayed in
+  full by the BFF - just to be thrown away. The body is allowed to exceed the file limit by 64 KiB,
+  which covers the multipart envelope, so a file exactly at the limit is never refused here.
+- **On the file itself**, by the multipart parser, which is authoritative: it measures the extracted
+  file rather than the envelope, and it is the only check left for a chunked request that declares
+  no length.
+
+A chunked upload that declares no length is therefore still read in full before it is refused. That
+is the same exposure a client gets by calling this service directly, and browsers always declare a
+length for a `FormData` upload.
+
+The BFF has a separate `UPLOAD_MAX_SIZE_BYTES` of its own, which caps **thumbnail** uploads only -
+thumbnails never reach this service as bytes, so the two numbers are independent limits on
+different uploads and do not have to match.
 
 ### 2. Boilerplate settings (`@map-colonies/config`)
 
