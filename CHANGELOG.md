@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/MapColonies/basemap-management/compare/v1.2.1...v1.2.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* basemap upload limit should be declared only in BMM ([#80](https://github.com/MapColonies/basemap-management/issues/80)) ([74762a9](https://github.com/MapColonies/basemap-management/commit/74762a9f68791607ec28c0c5b8f71b5befd74ffe))
+
 ## [1.2.1](https://github.com/MapColonies/basemap-management/compare/v1.2.0...v1.2.1) (2026-12-13)
 
 
