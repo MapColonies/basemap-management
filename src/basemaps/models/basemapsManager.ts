@@ -104,9 +104,9 @@ class BasemapsManager {
       if (!basemaps.some((candidate) => candidate.id === id)) {
         throw new NotFoundError(`basemap "${id}" was not found`);
       }
-      this.logger.info({ msg: 'basemap deleted', basemapId: id });
       return { next: basemaps.filter((candidate) => candidate.id !== id), result: undefined };
     });
+    this.logger.info({ msg: 'basemap deleted', basemapId: id });
   }
 
   private async getPersistedById(id: string): Promise<PersistedBasemap> {
