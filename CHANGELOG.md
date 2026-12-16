@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.3](https://github.com/MapColonies/basemap-management/compare/v1.2.2...v1.2.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* basemap delete ([#86](https://github.com/MapColonies/basemap-management/issues/86)) ([6b44b08](https://github.com/MapColonies/basemap-management/commit/6b44b082b800f626b883813a547379195c56708c))
+
 ## [1.2.2](https://github.com/MapColonies/basemap-management/compare/v1.2.1...v1.2.2) (2026-12-14)
 
 
