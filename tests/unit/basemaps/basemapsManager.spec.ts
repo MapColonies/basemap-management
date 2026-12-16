@@ -294,6 +294,41 @@ describe('BasemapsManager', () => {
 
     it('throws NotFoundError for an unknown id', async () => {
       await expect(manager.remove('missing-id')).rejects.toMatchObject({ statusCode: 404 });
+      expect(saveSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { isCurrent: true, isForPreview: false },
+      { isCurrent: false, isForPreview: true },
+      { isCurrent: true, isForPreview: true },
+    ])('should delete a role owner without reassigning roles: %j', async (roles) => {
+      const owner = await manager.create(writeInput(roles));
+      await manager.create(writeInput());
+      const survivors = (await manager.listPersisted()).filter((basemap) => basemap.id !== owner.id);
+      saveSpy.mockClear();
+
+      await manager.remove(owner.id);
+
+      expect(configServerClient.document.basemaps).toEqual(survivors);
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not report success or change state on a failed save, and permit a retry', async () => {
+      const owner = await manager.create(writeInput({ isCurrent: true, isForPreview: true }));
+      const before = structuredClone(configServerClient.document);
+      const logger = fakeLogger();
+      const loggingManager = new BasemapsManager(configServerClient, await workingResolver(), logger);
+      saveSpy.mockRejectedValueOnce(new Error('persistence unavailable'));
+
+      await expect(loggingManager.remove(owner.id)).rejects.toThrow('persistence unavailable');
+
+      expect(configServerClient.document).toEqual(before);
+      expect(logger.info).not.toHaveBeenCalledWith({ msg: 'basemap deleted', basemapId: owner.id });
+
+      await loggingManager.remove(owner.id);
+
+      expect(configServerClient.document.basemaps).toEqual([]);
+      expect(logger.info).toHaveBeenCalledWith({ msg: 'basemap deleted', basemapId: owner.id });
     });
   });
 
