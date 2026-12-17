@@ -16,7 +16,7 @@
       "cwd": "${workspaceFolder}/dist",
       "skipFiles": ["${workspaceFolder}/node_modules/**/*.js", "<node_internals>/**/*.js"],
       "outFiles": ["${workspaceFolder}/dist/**/*.js", "!**/node_modules/**"],
-      "program": "${workspaceFolder}/src/index.ts",
+      "program": "${workspaceFolder}/dist/index.js",
       "runtimeArgs": ["--import", "./instrumentation.mjs"],
       "env": {
         "NODE_ENV": "development",
@@ -44,7 +44,7 @@
       "cwd": "${workspaceFolder}/dist",
       "skipFiles": ["${workspaceFolder}/node_modules/**/*.js", "<node_internals>/**/*.js"],
       "outFiles": ["${workspaceFolder}/dist/**/*.js", "!**/node_modules/**"],
-      "program": "${workspaceFolder}/src/index.ts",
+      "program": "${workspaceFolder}/dist/index.js",
       "runtimeArgs": ["--enable-source-maps", "--import", "./instrumentation.mjs"],
       "env": {
         "NODE_ENV": "development",
