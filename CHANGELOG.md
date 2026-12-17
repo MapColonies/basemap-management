@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.4](https://github.com/MapColonies/basemap-management/compare/v1.2.3...v1.2.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* npm run start-dev ([#88](https://github.com/MapColonies/basemap-management/issues/88)) ([b4d0891](https://github.com/MapColonies/basemap-management/commit/b4d0891bc02c11141d3cbc713a08c365415ad4b2))
+* set offline mode as default (MAPCO-11721) ([#90](https://github.com/MapColonies/basemap-management/issues/90)) ([cf44d78](https://github.com/MapColonies/basemap-management/commit/cf44d78818455f77ca642ebf208f51183f410b8f))
+
 ## [1.2.3](https://github.com/MapColonies/basemap-management/compare/v1.2.2...v1.2.3) (2026-12-16)
 
 
