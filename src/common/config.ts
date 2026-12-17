@@ -5,38 +5,14 @@ import { commonBoilerplateV3, type commonBoilerplateV3Type } from '@map-colonies
 type ConfigType = ConfigInstance<commonBoilerplateV3Type>;
 
 const CONFIG_SERVER_URL = 'CONFIG_SERVER_URL';
-const CONFIG_MANAGEMENT_URL = 'CONFIG_MANAGEMENT_URL';
 const CONFIG_OFFLINE_MODE = 'CONFIG_OFFLINE_MODE';
-const CONFIG_MANAGER_API_PATH = '/api';
 const ERROR_BODY_PREVIEW_LENGTH = 200;
-const TRAILING_SLASHES = /\/+$/u;
 
 let configInstance: ConfigType | undefined;
 
 function readEnv(name: string): string | undefined {
   const value = process.env[name]?.trim();
   return value === undefined || value === '' ? undefined : value;
-}
-
-/**
- * Resolves the URL `@map-colonies/config` fetches this service's own configuration from.
- * `CONFIG_SERVER_URL` wins when set, otherwise the URL is derived from `CONFIG_MANAGEMENT_URL` -
- * the single config manager URL the deployment and the VSCode launch configuration already provide.
- * Returning `undefined` instead of falling back to the package default (`http://localhost:8080`)
- * keeps the service from silently talking to whatever happens to listen on that local port.
- */
-function resolveConfigServerUrl(): string | undefined {
-  const explicitUrl = readEnv(CONFIG_SERVER_URL);
-  if (explicitUrl !== undefined) {
-    return explicitUrl;
-  }
-
-  const configManagerUrl = readEnv(CONFIG_MANAGEMENT_URL);
-  if (configManagerUrl !== undefined) {
-    return `${configManagerUrl.replace(TRAILING_SLASHES, '')}${CONFIG_MANAGER_API_PATH}`;
-  }
-
-  return undefined;
 }
 
 function describeConfigErrorPayload(payload: unknown): string {
@@ -67,7 +43,7 @@ function describeInitError(error: unknown, configServerUrl: string | undefined):
   if (error instanceof SyntaxError) {
     return new Error(
       `failed to initialize configuration - ${source} answered with a non-JSON body (${error.message}). ` +
-        `verify that ${CONFIG_SERVER_URL} (or ${CONFIG_MANAGEMENT_URL}) points at the config manager API and that no other service is listening on that address`,
+        `verify that ${CONFIG_SERVER_URL} points at the config manager API and that no other service is listening on that address`,
       { cause: error }
     );
   }
@@ -85,30 +61,33 @@ function describeInitError(error: unknown, configServerUrl: string | undefined):
 }
 
 /**
- * Initializes the configuration by fetching it from the server.
+ * Initializes the configuration of the service itself.
  * This should only be called from the instrumentation file.
+ *
+ * The service runs with `CONFIG_OFFLINE_MODE=true` everywhere, so the configuration is built from the local
+ * config files and the environment and no document has to be registered in config-server for it. This is
+ * unrelated to `BASEMAP_FALLBACK_MODE`, which alone decides where basemaps are persisted, and to the
+ * config-server, raster catalog and map server clients, which keep calling their configured services.
+ *
+ * Remote initialization stays available by setting `CONFIG_OFFLINE_MODE=false` together with `CONFIG_SERVER_URL`.
  * @param offlineMode when true the configuration is read from the local config files only, without contacting the config server.
  * @returns A Promise that resolves when the configuration is successfully initialized.
  */
 async function initConfig(offlineMode?: boolean): Promise<void> {
   const isOfflineMode = offlineMode ?? readEnv(CONFIG_OFFLINE_MODE)?.toLowerCase() === 'true';
-  const configServerUrl = resolveConfigServerUrl();
+  const configServerUrl = isOfflineMode ? undefined : readEnv(CONFIG_SERVER_URL);
 
   if (!isOfflineMode && configServerUrl === undefined) {
     throw new Error(
-      `cannot initialize configuration - neither ${CONFIG_SERVER_URL} nor ${CONFIG_MANAGEMENT_URL} is set and ${CONFIG_OFFLINE_MODE} is not enabled. ` +
-        `set the config manager URL, or set ${CONFIG_OFFLINE_MODE}=true to initialize the configuration from the local config files`
+      `cannot initialize configuration - ${CONFIG_OFFLINE_MODE} is disabled but ${CONFIG_SERVER_URL} is not set. ` +
+        `set the config server URL, or set ${CONFIG_OFFLINE_MODE}=true to initialize the configuration from the local config files`
     );
   }
 
   try {
-    configInstance = await config({
-      schema: commonBoilerplateV3,
-      offlineMode,
-      ...(configServerUrl === undefined ? {} : { configServerUrl }),
-    });
+    configInstance = await config({ schema: commonBoilerplateV3, offlineMode });
   } catch (error) {
-    throw describeInitError(error, isOfflineMode ? undefined : configServerUrl);
+    throw describeInitError(error, configServerUrl);
   }
 }
 

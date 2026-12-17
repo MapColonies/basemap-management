@@ -9,12 +9,12 @@ vi.mock(import('@map-colonies/config'), async (importOriginal) => {
   return { ...actual, config: configMock };
 });
 
-const ENV_KEYS = ['CONFIG_SERVER_URL', 'CONFIG_MANAGEMENT_URL', 'CONFIG_OFFLINE_MODE'] as const;
-const CONFIG_MANAGER_URL = 'https://config-manager.example.com';
+const ENV_KEYS = ['CONFIG_SERVER_URL', 'CONFIG_OFFLINE_MODE'] as const;
+const CONFIG_SERVER_URL = 'https://config-manager.example.com/api';
 
-function lastConfigServerUrl(): unknown {
+function lastOfflineMode(): unknown {
   const lastCall = configMock.mock.calls.at(-1);
-  return (lastCall?.[0] as { configServerUrl?: unknown } | undefined)?.configServerUrl;
+  return (lastCall?.[0] as { offlineMode?: unknown } | undefined)?.offlineMode;
 }
 
 describe('initConfig', () => {
@@ -39,51 +39,43 @@ describe('initConfig', () => {
     }
   });
 
-  it('should fail with an actionable message when no config server url is configured and offline mode is off.', async () => {
-    await expect(initConfig()).rejects.toThrow(/neither CONFIG_SERVER_URL nor CONFIG_MANAGEMENT_URL is set/);
-    expect(configMock).not.toHaveBeenCalled();
-  });
-
-  it('should derive the config server url from CONFIG_MANAGEMENT_URL.', async () => {
-    process.env.CONFIG_MANAGEMENT_URL = `${CONFIG_MANAGER_URL}/`;
-
-    await initConfig();
-
-    expect(lastConfigServerUrl()).toBe(`${CONFIG_MANAGER_URL}/api`);
-  });
-
-  it('should prefer an explicit CONFIG_SERVER_URL over CONFIG_MANAGEMENT_URL.', async () => {
-    process.env.CONFIG_MANAGEMENT_URL = CONFIG_MANAGER_URL;
-    process.env.CONFIG_SERVER_URL = 'http://localhost:8080/api';
-
-    await initConfig();
-
-    expect(lastConfigServerUrl()).toBe('http://localhost:8080/api');
-  });
-
-  it('should not require a config server url in offline mode.', async () => {
-    await initConfig(true);
-
-    expect(lastConfigServerUrl()).toBeUndefined();
-  });
-
-  it('should treat CONFIG_OFFLINE_MODE=true as offline mode.', async () => {
+  it('should initialize from the local configuration files in offline mode.', async () => {
     process.env.CONFIG_OFFLINE_MODE = 'true';
 
     await expect(initConfig()).resolves.toBeUndefined();
+    expect(configMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not require a config server url when offline mode is requested by the caller.', async () => {
+    await initConfig(true);
+
+    expect(lastOfflineMode()).toBe(true);
+  });
+
+  it('should fail with an actionable message when offline mode is disabled and no config server url is set.', async () => {
+    await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set/);
+    expect(configMock).not.toHaveBeenCalled();
+  });
+
+  it('should initialize remotely when offline mode is disabled and a config server url is set.', async () => {
+    process.env.CONFIG_OFFLINE_MODE = 'false';
+    process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
+
+    await expect(initConfig()).resolves.toBeUndefined();
+    expect(configMock).toHaveBeenCalledTimes(1);
   });
 
   it('should explain a non-JSON answer from the config server instead of leaking the json parsing error.', async () => {
-    process.env.CONFIG_MANAGEMENT_URL = CONFIG_MANAGER_URL;
+    process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
     configMock.mockRejectedValue(new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`));
 
     await expect(initConfig()).rejects.toThrow(
-      new RegExp(`the config server at "${CONFIG_MANAGER_URL}/api" answered with a non-JSON body.+points at the config manager API`, 'su')
+      new RegExp(`the config server at "${CONFIG_SERVER_URL}" answered with a non-JSON body.+points at the config manager API`, 'su')
     );
   });
 
   it('should report the response details of a failed config server request.', async () => {
-    process.env.CONFIG_SERVER_URL = `${CONFIG_MANAGER_URL}/api`;
+    process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
     configMock.mockRejectedValue(
       new ConfigError('httpResponseError', 'Config with given name and version was not found', {
         statusCode: 404,
