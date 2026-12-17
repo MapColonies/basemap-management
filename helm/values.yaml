@@ -81,7 +81,7 @@ env:
   requestPayloadLimit: 1mb
   configName: basemap-management
   configVersion: latest
-  configOfflineMode: false
+  configOfflineMode: true
   opentelemetryLoggingEnabled: true
   otlpLoggerEndpointUrl: http://localhost:4317
   basemapsConfigName: basemaps
