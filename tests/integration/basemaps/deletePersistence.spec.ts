@@ -89,9 +89,7 @@ describe.each(['config-server', 'file'] as const)('DELETE persistence: %s', (mod
 
   it.each([
     { isCurrent: false, isForPreview: false },
-    { isCurrent: true, isForPreview: false },
     { isCurrent: false, isForPreview: true },
-    { isCurrent: true, isForPreview: true },
   ])('should persist deletion without modifying survivors or assigning roles, including after restart: %j', async (roles) => {
     const target = basemap('target', roles);
     const survivor = basemap('survivor', { isCurrent: !roles.isCurrent, isForPreview: !roles.isForPreview });
@@ -114,8 +112,50 @@ describe.each(['config-server', 'file'] as const)('DELETE persistence: %s', (mod
     expect((await request(restarted.app).get('/basemaps/target')).status).toBe(404);
   });
 
+  it.each([
+    { isCurrent: true, isForPreview: false },
+    { isCurrent: true, isForPreview: true },
+  ])('should refuse to delete the current default basemap, leaving persistence untouched: %j', async (roles) => {
+    const target = basemap('target', roles);
+    const survivor = basemap('survivor', { isCurrent: false, isForPreview: !roles.isForPreview });
+    const seed = [target, survivor];
+    stored.basemaps = structuredClone(seed);
+    const { app } = await start(seed);
+    const before = persisted();
+    const beforeWrites = writes;
+
+    const response = await request(app).delete('/basemaps/target');
+
+    expect(response.status).toBe(409);
+    expect(response).toSatisfyApiSpec();
+    expect(persisted()).toEqual(before);
+    expect(writes).toBe(beforeWrites);
+    expect((await request(app).get('/basemaps')).body).toEqual(seed);
+  });
+
+  it('should delete a basemap that was the default once another basemap has been made the default', async () => {
+    const target = basemap('target', { isCurrent: true, isForPreview: false });
+    const survivor = basemap('survivor');
+    const seed = [target, survivor];
+    stored.basemaps = structuredClone(seed);
+    const { app } = await start(seed);
+
+    expect((await request(app).delete('/basemaps/target')).status).toBe(409);
+
+    const handover = await request(app)
+      .put('/basemaps/survivor')
+      .send({ name: 'survivor', thumbnail: survivor.thumbnail, isCurrent: true, isForPreview: false, layers: [] });
+
+    expect(handover.status).toBe(200);
+
+    const promotedId = (handover.body as { id: string }).id;
+
+    expect((await request(app).delete('/basemaps/target')).status).toBe(204);
+    expect((await request(app).get('/basemaps')).body).toEqual([{ ...survivor, id: promotedId, isCurrent: true }]);
+  });
+
   it('should persist deletion of the last basemap as an empty collection, without reseeding after restart', async () => {
-    const seed = [basemap('last', { isCurrent: true, isForPreview: true })];
+    const seed = [basemap('last', { isCurrent: false, isForPreview: true })];
     stored.basemaps = structuredClone(seed);
     const { app } = await start(seed);
 
@@ -134,7 +174,7 @@ describe.each(['config-server', 'file'] as const)('DELETE persistence: %s', (mod
   });
 
   it('should return an error without changing persisted state on a write failure, then permit retry', async () => {
-    const seed = [basemap('target', { isCurrent: true, isForPreview: true })];
+    const seed = [basemap('target', { isCurrent: false, isForPreview: true })];
     stored.basemaps = structuredClone(seed);
     const { app, client } = await start(seed);
     const before = persisted();

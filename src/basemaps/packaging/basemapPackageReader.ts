@@ -1,10 +1,11 @@
 import jsZip from 'jszip';
 import { Domain } from '@map-colonies/types';
-import { SourceType, sniffImageMimeType } from '@map-colonies/app-shared';
+import { SourceType } from '@map-colonies/app-shared';
 import { ValidationError } from '@common/errors';
 import { findLayerConflicts } from '../models/basemapInvariants';
 import { PROTOCOLS } from '../models/types';
 import type { BasemapLayerInput, ImportPackageThumbnail, PortableBasemap } from '../models/types';
+import { thumbnailMediaType } from './thumbnailMediaType';
 
 const MAX_ENTRIES = 10;
 const BYTES_PER_KILOBYTE = 1024;
@@ -154,6 +155,13 @@ async function readBasemapPackage(archiveBuffer: Buffer): Promise<IParsedBasemap
   }
   assertValidPortableBasemap(manifestJson);
 
+  const mimeType = thumbnailMediaType(manifestJson.thumbnail.file);
+  if (mimeType === undefined) {
+    throw new ValidationError(
+      `basemap.json names the thumbnail "${manifestJson.thumbnail.file}", whose extension is not that of an image format other than SVG`
+    );
+  }
+
   const thumbnailEntry = zip.file(manifestJson.thumbnail.file);
   if (!thumbnailEntry) {
     throw new ValidationError(`the archive is missing the thumbnail file referenced by basemap.json: "${manifestJson.thumbnail.file}"`);
@@ -163,11 +171,6 @@ async function readBasemapPackage(archiveBuffer: Buffer): Promise<IParsedBasemap
   totalBytes += thumbnailBuffer.length;
   if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
     throw new ValidationError('the archive is too large');
-  }
-
-  const mimeType = sniffImageMimeType(thumbnailBuffer);
-  if (mimeType === undefined) {
-    throw new ValidationError('the thumbnail file is not a valid PNG or WebP image');
   }
 
   return {

@@ -297,12 +297,8 @@ describe('BasemapsManager', () => {
       expect(saveSpy).not.toHaveBeenCalled();
     });
 
-    it.each([
-      { isCurrent: true, isForPreview: false },
-      { isCurrent: false, isForPreview: true },
-      { isCurrent: true, isForPreview: true },
-    ])('should delete a role owner without reassigning roles: %j', async (roles) => {
-      const owner = await manager.create(writeInput(roles));
+    it('should delete the preview role owner without reassigning roles', async () => {
+      const owner = await manager.create(writeInput({ isCurrent: false, isForPreview: true }));
       await manager.create(writeInput());
       const survivors = (await manager.listPersisted()).filter((basemap) => basemap.id !== owner.id);
       saveSpy.mockClear();
@@ -313,8 +309,37 @@ describe('BasemapsManager', () => {
       expect(saveSpy).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      { isCurrent: true, isForPreview: false },
+      { isCurrent: true, isForPreview: true },
+    ])('should refuse to delete the current default basemap with 409, changing nothing: %j', async (roles) => {
+      const current = await manager.create(writeInput(roles));
+      await manager.create(writeInput());
+      const before = structuredClone(configServerClient.document);
+      saveSpy.mockClear();
+
+      await expect(manager.remove(current.id)).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('current default basemap') as unknown,
+      });
+
+      expect(configServerClient.document).toEqual(before);
+      expect(saveSpy).not.toHaveBeenCalled();
+    });
+
+    it('should delete a basemap that was the default once another basemap has been made the default', async () => {
+      const previous = await manager.create(writeInput({ isCurrent: true, isForPreview: false }));
+      const nextInput = writeInput();
+      const next = await manager.create(nextInput);
+
+      await manager.update(next.id, { ...nextInput, isCurrent: true });
+      await manager.remove(previous.id);
+
+      expect(configServerClient.document.basemaps).toMatchObject([{ id: next.id, isCurrent: true }]);
+    });
+
     it('should not report success or change state on a failed save, and permit a retry', async () => {
-      const owner = await manager.create(writeInput({ isCurrent: true, isForPreview: true }));
+      const owner = await manager.create(writeInput({ isCurrent: false, isForPreview: true }));
       const before = structuredClone(configServerClient.document);
       const logger = fakeLogger();
       const loggingManager = new BasemapsManager(configServerClient, await workingResolver(), logger);

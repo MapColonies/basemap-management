@@ -1,19 +1,15 @@
 import { inject, injectable } from 'tsyringe';
+import mimeTypes from 'mime-types';
 import type { Logger } from '@map-colonies/js-logger';
-import { sniffImageMimeType, type ImageMimeType } from '@map-colonies/app-shared';
 import { SERVICES } from '@common/constants';
 import { NotFoundError, UpstreamServiceError } from '@common/errors';
 import { basemapExportFileName } from '../packaging/exportFileName';
+import { thumbnailExtension } from '../packaging/thumbnailMediaType';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
 import { BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
 import type { Basemap, BasemapLayerInput, BasemapLayerOutput, PortableBasemap } from './types';
-
-const EXTENSION_BY_MIME_TYPE: Record<ImageMimeType, string> = {
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
 
 const IMPORT_ID = 'DUMMY';
 
@@ -45,16 +41,18 @@ export class BasemapImportExportManager {
     }
     const thumbnailBuffer = Buffer.from(await thumbnailResponse.arrayBuffer());
 
-    const mimeType = sniffImageMimeType(thumbnailBuffer);
-    if (mimeType === undefined) {
-      throw new UpstreamServiceError(`the thumbnail for basemap "${basemapId}" is not a valid PNG or WebP image`);
+    const extension = thumbnailExtension(thumbnailResponse.headers.get('content-type'), basemap.thumbnail.url);
+    if (extension === undefined) {
+      throw new UpstreamServiceError(
+        `cannot tell the image format of the thumbnail for basemap "${basemapId}" - neither the content-type of "${basemap.thumbnail.url}" nor its file extension names an image type other than SVG`
+      );
     }
 
     const portable: PortableBasemap = {
       name: basemap.name,
       isCurrent: basemap.isCurrent,
       isForPreview: basemap.isForPreview,
-      thumbnail: { file: `thumbnail.${EXTENSION_BY_MIME_TYPE[mimeType]}` },
+      thumbnail: { file: `thumbnail.${extension}` },
       layers: basemap.layers,
     };
 

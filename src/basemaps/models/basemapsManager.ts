@@ -101,8 +101,12 @@ class BasemapsManager {
   public async remove(id: string): Promise<void> {
     await this.mutate((basemaps, rawEntries) => {
       assertUnambiguousId(rawEntries, id);
-      if (!basemaps.some((candidate) => candidate.id === id)) {
+      const target = basemaps.find((candidate) => candidate.id === id);
+      if (!target) {
         throw new NotFoundError(`basemap "${id}" was not found`);
+      }
+      if (target.isCurrent) {
+        throw new ConflictError(`basemap "${id}" is the current default basemap and cannot be deleted; make another basemap the default first`);
       }
       return { next: basemaps.filter((candidate) => candidate.id !== id), result: undefined };
     });

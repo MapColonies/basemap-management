@@ -48,8 +48,7 @@ src/
     controllers/   HTTP handlers (CRUD, import/export)
     routes/        Express router mounted at /basemaps
     models/        manager, catalog resolver, validation, default-role policy, types
-    packaging/     export/import ZIP reader and writer
-    thumbnails/    PNG/WebP header sniffing (used by the import ZIP reader)
+    packaging/     export/import ZIP reader and writer, thumbnail media-type resolution
   clients/         configServer, mapServer, rasterCatalog
   common/          config, env, errors, tracing, multipart helper
 openapi/           OpenAPI generator: builds openapi3.yaml from the Zod schemas
@@ -260,7 +259,7 @@ Liveness: `GET /liveness` (served at the root, outside `/basemaps`).
 
 ### Create flow
 
-1. Get a ready thumbnail URL. This service does not accept image uploads: `catalog-web-app-bff` validates the image (PNG or WebP, within its configured byte limit - any pixel size), uploads it to data-service and passes the resulting URL here.
+1. Get a ready thumbnail URL. This service does not accept image uploads: `catalog-web-app-bff` checks the image (any image media type except SVG, within its configured byte limit - any pixel size), uploads it to data-service unconverted and passes the resulting URL here.
 
 2. Create the Basemap with that reference as `thumbnail`:
 
@@ -343,9 +342,9 @@ A catalog layer is resolved only when all of these hold:
 
 ### Export and import
 
-`GET /basemaps/{id}/export` returns a ZIP with `basemap.json` (name, flags, thumbnail file name, layers as stored input) and the thumbnail binary. The packed file name's extension comes from the thumbnail's own bytes - `thumbnail.png` or `thumbnail.webp` - never from the `content-type` header the thumbnail URL responds with. The service downloads the thumbnail from its stored URL, so export fails with `502` if that URL is not retrievable (e.g. an unreachable data-service URL).
+`GET /basemaps/{id}/export` returns a ZIP with `basemap.json` (name, flags, thumbnail file name, layers as stored input) and the thumbnail binary, byte for byte as it was fetched - no image is ever converted. The packed name is `thumbnail.<ext>`, and the extension comes from the metadata around the bytes, which are never inspected: the `content-type` the thumbnail URL answers with when it names an image type, otherwise the extension of the URL itself - data-service answers `application/octet-stream` for everything it hosts, and the URL it serves was named after the media type the uploader declared. Export fails with `502` when the thumbnail cannot be retrieved (e.g. an unreachable data-service URL), and also when neither the header nor the URL names an image type other than SVG.
 
-`POST /basemaps/import/validate` reads such a ZIP and returns a review: each layer resolved like a normal read with `status` `RESOLVED` or `UNRESOLVED`, the thumbnail as base64, and `currentRoleConflict` / `previewRoleConflict` naming the Basemap that currently owns a role the package wants. The review is a draft; to import, the client posts the Basemap through the normal create endpoint. A malformed ZIP, unsafe entry names, a missing thumbnail, a thumbnail that is not a PNG or WebP, or invalid `basemap.json` return `400`. Thumbnails may be of any pixel size; packages written before the manifest dropped `thumbnail.width`/`thumbnail.height` still import, the obsolete keys being ignored.
+`POST /basemaps/import/validate` reads such a ZIP and returns a review: each layer resolved like a normal read with `status` `RESOLVED` or `UNRESOLVED`, the thumbnail as base64, and `currentRoleConflict` / `previewRoleConflict` naming the Basemap that currently owns a role the package wants. The review is a draft; to import, the client posts the Basemap through the normal create endpoint. A malformed ZIP, unsafe entry names, a missing thumbnail, a `thumbnail.file` whose extension is not that of an image format other than SVG, or invalid `basemap.json` return `400`. The packed bytes are not inspected: the file name in `basemap.json` is what gives the review's data URL its media type, so the thumbnail keeps its original format across an export/import round trip. Thumbnails may be of any pixel size; packages written before the manifest dropped `thumbnail.width`/`thumbnail.height` still import, the obsolete keys being ignored.
 
 ## Data models
 
