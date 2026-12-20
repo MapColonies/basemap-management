@@ -9,8 +9,8 @@
   RESPONSE_COMPRESSION_ENABLED: {{ .Values.env.responseCompressionEnabled | quote }}
 {{- end }}
   CONFIG_MANAGEMENT_URL: {{ $CONFIG_MANAGER_OBJECT.url | quote }}
-  {{- /* `@map-colonies/config` requests `<CONFIG_SERVER_URL>/config/...`, served by the same config manager under `/api`. */}}
-  CONFIG_SERVER_URL: {{ printf "%s/api" (trimSuffix "/" $CONFIG_MANAGER_OBJECT.url) | quote }}
+  {{- $CONFIG_SERVER_BASE := trimSuffix "/" $CONFIG_MANAGER_OBJECT.url }}
+  CONFIG_SERVER_URL: {{ ternary $CONFIG_SERVER_BASE (printf "%s/api" $CONFIG_SERVER_BASE) (hasSuffix "/api" $CONFIG_SERVER_BASE) | quote }}
   CONFIG_NAME: {{ quote .Values.env.configName }}
   CONFIG_VERSION: {{ quote .Values.env.configVersion }}
   CONFIG_OFFLINE_MODE: {{ quote .Values.env.configOfflineMode }}

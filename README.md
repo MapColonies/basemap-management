@@ -79,25 +79,33 @@ npm install
 
 ### Run locally
 
-`start:dev` builds the project, enables `@map-colonies/config` offline mode and source maps, and starts the server on port 8080:
+`start:dev` builds the project with source maps and starts the server on port 8080. Configuration initialization is offline by default, so no config-server is needed:
 
 ```bash
 npm run start:dev
+```
+
+To initialize the configuration from a config-server instead, export the two variables - no source or `package.json` change is involved:
+
+```bash
+CONFIG_OFFLINE_MODE=false CONFIG_SERVER_URL=https://config.mapcolonies.net/api npm run start:dev
 ```
 
 Service settings (MapProxy, Raster Catalog, config-server, access token) are read from `config/default.json`, so edit them there - or, for anything you don't want tracked (e.g. a MapProxy token), in a git-ignored `config/local-development.json` (see [Configuration](#configuration)). Environment variables still override both. `CONFIG_MANAGEMENT_URL` defaults to `http://localhost:8080`, which is also this service's own port, so point it elsewhere or change `SERVER_PORT`.
 
 Then open the Swagger UI at <http://localhost:8080/docs/api/> (raw spec: `/docs/api.json`).
 
-`npm start` does the same without offline mode. It needs a real `@map-colonies/config` server (`CONFIG_SERVER_URL`, `CONFIG_NAME`, `CONFIG_VERSION`) for the boilerplate settings.
+`npm start` is the same without source maps, and takes the same two variables. The VS Code **Server** launch configuration behaves identically: it passes `CONFIG_OFFLINE_MODE` and `CONFIG_SERVER_URL` through from the environment VS Code was started in, so exporting them there switches it to online initialization without editing `.vscode/launch.json`.
+
+Online initialization needs the `basemap-management` document to exist in that config-server; if it does not, startup fails with `failed to initialize configuration from the config server at "..." - httpResponseError: Config with given name and version was not found (status=404, ...)`.
 
 ### Scripts
 
 | Script | Purpose |
 | --- | --- |
-| `npm run start:dev` | Build and run in offline-config mode with source maps |
-| `npm start` | Build and run |
-| `npm run start:fallback` | Build and run in [fallback mode](#running-fallback-mode-locally), persisting basemaps to `config/local-fallback-basemaps.json` |
+| `npm run start:dev` | Build and run with source maps. Offline config by default; `CONFIG_OFFLINE_MODE=false` + `CONFIG_SERVER_URL` switch it to online |
+| `npm start` | Build and run. Same two variables |
+| `npm run start:fallback` | Build and run in [fallback mode](#running-fallback-mode-locally), persisting basemaps to `config/local-fallback-basemaps.json`. Sets `BASEMAP_FALLBACK_MODE` only, so the config mode is still yours to choose |
 | `npm run reset:fallback` | Delete that local fallback file, so the next fallback start reinitializes from `BASE_MAPS`. Stop the service first |
 | `npm run build` | Clean, regenerate `openapi3.yaml` and the OpenAPI types, compile to `dist/`, copy assets |
 | `npm run generate:openapi` | Regenerate `openapi3.yaml` from the Zod schemas ([OpenAPI contract](#openapi-contract)). Run after any schema or route-documentation change. |
@@ -127,7 +135,7 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 3. `config/local.json` / `config/local-{NODE_ENV}.json` - **git-ignored** (and excluded from the Docker build context) personal overrides; put a MapProxy token here, e.g. `config/local-development.json` for `npm run start:dev`.
 4. Environment variables, mapped in `config/custom-environment-variables.json` (names below; unchanged for Helm, plus the BFF's `ACCESS_TOKEN_*`). An **empty** variable does not override (node-config semantics).
 
-`CONFIG_OFFLINE_MODE` only decides whether the boilerplate settings are also fetched from a remote config server; the local files and env overrides above apply in both modes.
+`CONFIG_OFFLINE_MODE` only decides whether the boilerplate settings are *also* fetched from a remote config server; the local files and env overrides above apply in both modes. It defaults to `true`, and nothing (start script, launch configuration or Helm template) forces it - exporting `CONFIG_OFFLINE_MODE=false` is enough to switch a local run or a deployment to online initialization. See [Configuration modes](#configuration-modes).
 
 | Config path | Variable | Default (`default.json`) | Description |
 | --- | --- | --- | --- |
@@ -197,12 +205,40 @@ Validated against `commonBoilerplateV3` from `@map-colonies/schemas`. Defaults a
 | `LOG_PRETTY_PRINT_ENABLED` | `false` | Pretty logs for local reading. |
 | `OPENTELEMETRY_LOGGING_ENABLED` / `OTLP_LOGGER_ENDPOINT_URL` | `false` / unset | OpenTelemetry log export. |
 | `TELEMETRY_TRACING_ENABLED` / `TELEMETRY_TRACING_URL` | `false` / unset | Tracing export. |
-| `CONFIG_OFFLINE_MODE` | `false` | Use local `config/` files only (set by `start:dev`). |
-| `CONFIG_SERVER_URL`, `CONFIG_NAME`, `CONFIG_VERSION` | n/a | Where the `@map-colonies/config` package fetches its own settings in online mode. Distinct from the Basemaps document above. |
+| `CONFIG_OFFLINE_MODE` | `true` | Use local `config/` files only. Only the exact values `true` and `false` are accepted; any other value fails startup, and a blank value counts as unset. Set it to `false` (with `CONFIG_SERVER_URL`) to initialize from config-server instead. |
+| `CONFIG_SERVER_URL` | n/a | Config manager API base, **including `/api`** (e.g. `https://config.mapcolonies.net/api`); the package appends `/capabilities` and `/config/...`. Required when `CONFIG_OFFLINE_MODE=false`, unused otherwise. Distinct from `CONFIG_MANAGEMENT_URL` above, which is the Basemaps document's origin. |
+| `CONFIG_NAME`, `CONFIG_VERSION` | package name, `latest` | Which document `@map-colonies/config` fetches for itself in online mode. Distinct from the Basemaps document above. |
 
 Request body limit (`server.request.payload.limit`, `1mb`) and response compression are set in `config/default.json`. The Helm chart maps `env.requestPayloadLimit` and `env.responseCompressionEnabled` to `REQUEST_PAYLOAD_LIMIT` and `RESPONSE_COMPRESSION_ENABLED`.
 
 > Note: `@map-colonies/config` and the service settings are intentionally separate. The shared boilerplate schema has no extension point for domain settings, so those are read straight from the environment.
+
+### Configuration modes
+
+`CONFIG_OFFLINE_MODE` and `BASEMAP_FALLBACK_MODE` answer two different questions and are fully independent -
+neither one switches the other, and neither flips automatically when the other's backend is unreachable. All
+four combinations are supported:
+
+| `CONFIG_OFFLINE_MODE` | `BASEMAP_FALLBACK_MODE` | Application configuration | Basemap persistence |
+| --- | --- | --- | --- |
+| `true` (default) | `false` (default) | Local `config/` files + environment | config-server (`CONFIG_MANAGEMENT_URL`) |
+| `true` | `true` | Local `config/` files + environment | Local file ([fallback mode](#fallback-mode)) |
+| `false` | `false` | config-server (`CONFIG_SERVER_URL`) | config-server (`CONFIG_MANAGEMENT_URL`) |
+| `false` | `true` | config-server (`CONFIG_SERVER_URL`) | Local file ([fallback mode](#fallback-mode)) |
+
+Resolution order for `CONFIG_OFFLINE_MODE`, in [src/common/config.ts](src/common/config.ts):
+
+1. An explicit argument to `initConfig()` (tests only).
+2. The environment variable, accepted only as `true` or `false`; a blank value counts as unset.
+3. The default, `true`.
+
+The resolved value is written back to the environment before `@map-colonies/config` is loaded, because that
+package re-reads the `CONFIG_*` variables itself and merges them *over* the options it is given.
+
+Online mode additionally requires `CONFIG_SERVER_URL`. It is the config manager API base **including `/api`**;
+the Helm chart derives it from `global.configManagment.url` and appends `/api` only when it is not already
+there. Starting online without it fails immediately with
+`cannot initialize configuration - CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set`.
 
 ## API
 
@@ -511,11 +547,12 @@ docker build -t basemap-management .
 docker run --rm -p 8080:8080 \
   -e CONFIG_MANAGEMENT_URL=http://config-server \
   -e MAP_SERVER_URL=http://mapproxy \
-  -e CONFIG_OFFLINE_MODE=true \
   basemap-management
 ```
 
-Drop `CONFIG_OFFLINE_MODE` when a `@map-colonies/config` server is available (`CONFIG_SERVER_URL`, etc.).
+Configuration initialization is offline by default. For online initialization add
+`-e CONFIG_OFFLINE_MODE=false -e CONFIG_SERVER_URL=http://config-server/api` (and `CONFIG_NAME` /
+`CONFIG_VERSION` if the defaults don't fit), see [Configuration modes](#configuration-modes).
 
 The image also contains the standalone migration bundle in `/opt/basemap-migration/`, built by a separate `npm run build:migration` step; the service doesn't use it, see [From a running BMM pod](#from-a-running-bmm-pod).
 
@@ -531,9 +568,9 @@ npm run helm-uninstall
 
 | Value | Maps to | Notes |
 | --- | --- | --- |
-| `global.configManagment.url` | `CONFIG_MANAGEMENT_URL`, `CONFIG_SERVER_URL` (`<url>/api`) | Origin only, no `/api/config`. The key is spelled `configManagment` in the chart. |
+| `global.configManagment.url` | `CONFIG_MANAGEMENT_URL`, `CONFIG_SERVER_URL` (`<url>/api`) | Origin only, no `/api/config`; a trailing `/` and an `/api` that is already there are handled, so the rendered `CONFIG_SERVER_URL` never ends in `/api/api`. The key is spelled `configManagment` in the chart. |
 | `env.accessToken.{attributeName,injectionType,tokenValue}` | `ACCESS_TOKEN_ATTRIBUTE_NAME`, `ACCESS_TOKEN_INJECTION_TYPE`, `ACCESS_TOKEN_TOKEN_VALUE` | Defined locally. |
-| `env.{configName,configVersion,configOfflineMode}` | `CONFIG_NAME`, `CONFIG_VERSION`, `CONFIG_OFFLINE_MODE` | `@map-colonies/config` bootstrap. |
+| `env.{configName,configVersion,configOfflineMode}` | `CONFIG_NAME`, `CONFIG_VERSION`, `CONFIG_OFFLINE_MODE` | `@map-colonies/config` bootstrap. `configOfflineMode` defaults to `true`; `--set env.configOfflineMode=false` (or the same key in a values file) renders `CONFIG_OFFLINE_MODE: "false"` and initializes from config-server, which then needs the `basemap-management` document to exist there. The template quotes the value as-is - no `default` function, which would swallow an explicit `false`. |
 | `env.{basemapsConfigName,basemapsConfigSchemaId}` | `CONFIG_BASEMAPS_NAME`, `CONFIG_BASEMAPS_SCHEMA_ID` | Basemaps document. |
 | `env.mapServerUrl` | `MAP_SERVER_URL` | Set it, or catalog layers stay unresolved. |
 | `env.rasterCatalogUrl` | `RASTER_CATALOG_URL` | Set to the Raster PyCSW endpoint to resolve real catalog layers; empty or unreachable leaves them unresolved. |
