@@ -1,7 +1,7 @@
 {
   "name": "basemap-management",
   "version": "1.2.3",
-  "description": "Management of basemap configurations and layers",
+  "description": "Management of basemap configuration and layers",
   "main": "./src/index.ts",
   "scripts": {
     "test:unit": "vitest run --coverage.enabled=false --project unit",
