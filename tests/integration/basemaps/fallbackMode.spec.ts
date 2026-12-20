@@ -416,6 +416,17 @@ describe('BASEMAP_FALLBACK_MODE', () => {
       expect((await restartedSender.listBasemaps()).body as unknown[]).toHaveLength(FALLBACK_BASEMAPS.length + 1);
     });
 
+    it('should refuse to delete the current default basemap, leaving the file-backed store untouched', async () => {
+      const before = readFileSync(storagePath, 'utf8');
+
+      const response = await requestSender.deleteBasemap({ pathParams: { basemapId: currentBasemap.id } });
+
+      expect(response.status).toBe(httpStatusCodes.CONFLICT);
+      expect(response).toSatisfyApiSpec();
+      expect(readFileSync(storagePath, 'utf8')).toBe(before);
+      expect((await requestSender.getBasemap({ pathParams: { basemapId: currentBasemap.id } })).status).toBe(httpStatusCodes.OK);
+    });
+
     it('re-derives the id on an update that changes the layers, leaving one entry in the file-backed store', async () => {
       const { id: fixtureId, ...fixture } = currentBasemap;
       const writeInput = { ...fixture, layers: fixture.layers.filter((layer) => !UNRESOLVED_LAYER_IDS.includes(layer.id)) };
