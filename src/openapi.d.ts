@@ -51,7 +51,10 @@ export type paths = {
     /** Fully replace a Basemap. The path identifies the Basemap being replaced; the id of the result is re-derived from the submitted layer sources, exactly as on create, so an update that adds, removes or re-sources a layer replaces the stored entry with one under a new id (changing the name, thumbnail, roles, layer order, opacity or layer ids does not change it). Every CATALOG_RESOURCE layer is resolved against the Raster Catalog before persisting; the request is rejected if any layer does not exist there. If the re-derived id already belongs to another Basemap, the update is rejected with 409 and nothing is changed. */
     put: operations['updateBasemap'];
     post?: never;
-    /** Delete a Basemap */
+    /**
+     * Delete a Basemap
+     * @description Delete a Basemap. A Basemap that is the current default (isCurrent) cannot be deleted: the request is rejected with 409 and nothing is changed; make another Basemap the default first. Neither role is reassigned automatically, and deleting the last remaining Basemap is allowed.
+     */
     delete: operations['deleteBasemap'];
     options?: never;
     head?: never;
@@ -283,7 +286,7 @@ export type components = {
         'application/json': components['schemas']['error'];
       };
     };
-    /** @description Conflict - a Basemap with the same id already exists (ids are derived from the Basemap's layer sources) */
+    /** @description Conflict - a Basemap with the same id already exists (ids are derived from the Basemap's layer sources), or the Basemap is the current default and therefore cannot be deleted */
     conflict: {
       headers: {
         [name: string]: unknown;
@@ -462,6 +465,7 @@ export interface operations {
         content?: never;
       };
       404: components['responses']['notFound'];
+      409: components['responses']['conflict'];
     };
   };
   exportBasemap: {

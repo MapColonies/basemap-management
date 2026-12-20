@@ -140,7 +140,8 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
   registry.registerComponent('responses', 'badRequest', { description: 'Bad Request', content: { 'application/json': { schema: errorRef } } });
   registry.registerComponent('responses', 'notFound', { description: 'Not Found', content: { 'application/json': { schema: errorRef } } });
   registry.registerComponent('responses', 'conflict', {
-    description: "Conflict - a Basemap with the same id already exists (ids are derived from the Basemap's layer sources)",
+    description:
+      "Conflict - a Basemap with the same id already exists (ids are derived from the Basemap's layer sources), or the Basemap is the current default and therefore cannot be deleted",
     content: { 'application/json': { schema: errorRef } },
   });
   registry.registerComponent('responses', 'badGateway', {
@@ -221,8 +222,10 @@ function registerPaths(registry: OpenAPIRegistryType, schemas: ComposedSchemas):
       operationId: 'deleteBasemap',
       tags,
       summary: 'Delete a Basemap',
+      description:
+        'Delete a Basemap. A Basemap that is the current default (isCurrent) cannot be deleted: the request is rejected with 409 and nothing is changed; make another Basemap the default first. Neither role is reassigned automatically, and deleting the last remaining Basemap is allowed.',
       request: { params },
-      responses: { 204: { description: 'No Content' }, 404: notFound },
+      responses: { 204: { description: 'No Content' }, 404: notFound, 409: conflict },
     },
     {
       method: 'get',
