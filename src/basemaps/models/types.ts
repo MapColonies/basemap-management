@@ -7,7 +7,6 @@ import {
   type BasemapWriteInput,
   type CatalogResourceLayerSource,
   type ExternalLayerSource,
-  type ImageMimeType,
   type PersistedBasemap,
   type RasterUniqueness,
 } from '@map-colonies/app-shared';
@@ -51,6 +50,6 @@ export type PortableBasemap = Omit<BasemapWriteInput, 'thumbnail'> & {
 };
 
 export interface ImportPackageThumbnail {
-  mimeType: ImageMimeType;
+  mimeType: string;
   buffer: Buffer;
 }

@@ -18,7 +18,7 @@ import { SERVICES } from '@common/constants';
 import { initConfig } from '@src/common/config';
 import { CONFIG_SERVER_CLIENT } from '@src/clients/configServer/configServerClient';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
-import { buildPngBuffer, buildWebpVp8xBuffer } from '@tests/helpers/imageBuffers';
+import { buildImageBuffer } from '@tests/helpers/imageBuffers';
 import { RASTER_CATALOG_CLIENT, type IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import { UpstreamServiceError } from '@common/errors';
 import { MAP_SERVER_CAPABILITIES_CLIENT, type IMapServerCapabilitiesClient } from '@src/clients/mapServer/mapServerCapabilitiesClient';
@@ -83,7 +83,7 @@ describe('basemaps', () => {
   });
 
   function readyThumbnail(): { url: string } {
-    return { url: `data:image/png;base64,${buildPngBuffer().toString('base64')}` };
+    return { url: `data:image/png;base64,${buildImageBuffer().toString('base64')}` };
   }
 
   function externalLayer(name: string): components['schemas']['basemapLayerInput'] {
@@ -99,7 +99,7 @@ describe('basemaps', () => {
     it('no longer exposes POST /basemaps/thumbnails', async () => {
       const response = await request(app)
         .post('/basemaps/thumbnails')
-        .attach('thumbnail', buildPngBuffer(), { filename: 'thumb.png', contentType: 'image/png' });
+        .attach('thumbnail', buildImageBuffer(), { filename: 'thumb.png', contentType: 'image/png' });
 
       expect(response.status).not.toBe(httpStatusCodes.CREATED);
       expect(response.status).toBeGreaterThanOrEqual(httpStatusCodes.BAD_REQUEST);
@@ -585,7 +585,7 @@ describe('basemaps', () => {
 
       const zip = new jsZip();
       zip.file('basemap.json', JSON.stringify(portable));
-      zip.file('thumbnail.png', buildPngBuffer());
+      zip.file('thumbnail.png', buildImageBuffer());
       const packageBuffer = await zip.generateAsync({ type: 'nodebuffer' });
 
       const response = await request(app)
@@ -614,11 +614,14 @@ describe('basemaps', () => {
     });
 
     it.each([
-      ['a non-square thumbnail', buildPngBuffer(512, 128), 'thumbnail.png', 'image/png'],
-      ['a thumbnail far larger than the old fixed size', buildPngBuffer(2048, 2048), 'thumbnail.png', 'image/png'],
-      ['a single-pixel thumbnail', buildPngBuffer(1, 1), 'thumbnail.png', 'image/png'],
-      ['a WebP thumbnail', buildWebpVp8xBuffer(300, 90), 'thumbnail.webp', 'image/webp'],
-    ])('validates an import package carrying %s', async (_label, thumbnailBuffer, fileName, expectedMimeType) => {
+      ['a PNG thumbnail', 'thumbnail.png', 'image/png'],
+      ['a WebP thumbnail', 'thumbnail.webp', 'image/webp'],
+      ['a JPEG thumbnail', 'thumbnail.jpg', 'image/jpeg'],
+      ['a GIF thumbnail', 'thumbnail.gif', 'image/gif'],
+      ['an AVIF thumbnail', 'thumbnail.avif', 'image/avif'],
+      ['a BMP thumbnail', 'thumbnail.bmp', 'image/bmp'],
+    ])('validates an import package carrying %s, in its own format', async (_label, fileName, expectedMimeType) => {
+      const thumbnailBuffer = buildImageBuffer();
       const portable = {
         name: 'Imported',
         isCurrent: false,
@@ -653,7 +656,7 @@ describe('basemaps', () => {
       };
       const zip = new jsZip();
       zip.file('basemap.json', JSON.stringify(legacyPortable));
-      zip.file('thumbnail.png', buildPngBuffer());
+      zip.file('thumbnail.png', buildImageBuffer());
       const packageBuffer = await zip.generateAsync({ type: 'nodebuffer' });
 
       const response = await request(app)
@@ -664,15 +667,15 @@ describe('basemaps', () => {
       expect(response).toSatisfyApiSpec();
       expect((response.body as { name: string }).name).toBe('Legacy Package');
       expect((response.body as { thumbnail: Record<string, unknown> }).thumbnail).toEqual({
-        url: `data:image/png;base64,${buildPngBuffer().toString('base64')}`,
+        url: `data:image/png;base64,${buildImageBuffer().toString('base64')}`,
       });
     });
 
-    it('rejects an import package whose thumbnail is not a PNG or WebP, whatever basemap.json names it', async () => {
-      const portable = { name: 'Bad Thumb', isCurrent: false, isForPreview: false, thumbnail: { file: 'thumbnail.png' }, layers: [] as unknown[] };
+    it('rejects an import package whose basemap.json names the thumbnail as an SVG', async () => {
+      const portable = { name: 'Bad Thumb', isCurrent: false, isForPreview: false, thumbnail: { file: 'thumbnail.svg' }, layers: [] as unknown[] };
       const zip = new jsZip();
       zip.file('basemap.json', JSON.stringify(portable));
-      zip.file('thumbnail.png', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'));
+      zip.file('thumbnail.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'));
       const packageBuffer = await zip.generateAsync({ type: 'nodebuffer' });
 
       const response = await request(app)
