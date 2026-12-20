@@ -2,7 +2,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, beforeAll, afterAll, beforeEach, it, expect } from 'vitest';
 import { commonBoilerplateV3 } from '@map-colonies/schemas';
-import { initConfig, getConfig } from '@src/common/config';
+import type * as configModule from '@src/common/config';
 
 const CONFIG_NAME = 'basemap-management';
 const API_PREFIX = '/api';
@@ -14,6 +14,8 @@ let server: http.Server;
 let baseUrl: string;
 let requestedPaths: string[] = [];
 let documentRegistered = true;
+let initConfig: typeof configModule.initConfig;
+let getConfig: typeof configModule.getConfig;
 
 function createConfigServerFixture(): http.Server {
   return http.createServer((req, res) => {
@@ -62,6 +64,7 @@ describe('online configuration initialization', () => {
     delete process.env.LOG_LEVEL;
     process.env.CONFIG_OFFLINE_MODE = 'false';
     process.env.CONFIG_SERVER_URL = baseUrl;
+    ({ initConfig, getConfig } = await import('../../../src/common/config.ts'));
   });
 
   beforeEach(() => {

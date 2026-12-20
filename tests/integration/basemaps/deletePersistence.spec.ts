@@ -31,7 +31,7 @@ describe.each(['config-server', 'file'] as const)('DELETE persistence: %s', (mod
   let writes: number;
 
   beforeAll(async () => {
-    await initConfig(true);
+    await initConfig();
   });
 
   beforeEach(() => {

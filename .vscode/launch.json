@@ -28,8 +28,6 @@
         "TELEMETRY_METRICS_ENABLED": "false",
         "TELEMETRY_TRACING_URL": "http://localhost:55681/v1/trace",
         "TELEMETRY_METRICS_URL": "http://localhost:55681/v1/metrics",
-        "CONFIG_OFFLINE_MODE": "${env:CONFIG_OFFLINE_MODE}",
-        "CONFIG_SERVER_URL": "${env:CONFIG_SERVER_URL}",
         "CONFIG_MANAGEMENT_URL": "https://infra-config-config-server-manual-route-infra-services.apps.j1lk3njp.eastus.aroapp.io"
         // "OPENAPI_FILE_PATH": "./openapi3.yaml"
       }
@@ -56,8 +54,6 @@
         "LOG_PRETTY_PRINT_ENABLED": "true",
         "TELEMETRY_TRACING_ENABLED": "false",
         "TELEMETRY_METRICS_ENABLED": "false",
-        "CONFIG_OFFLINE_MODE": "${env:CONFIG_OFFLINE_MODE}",
-        "CONFIG_SERVER_URL": "${env:CONFIG_SERVER_URL}",
         "BASEMAP_FALLBACK_MODE": "true",
         "BASEMAP_FALLBACK_STORAGE_PATH": "${workspaceFolder}/config/local-fallback-basemaps.json"
       }

@@ -94,7 +94,7 @@ Service settings (MapProxy, Raster Catalog, config-server, access token) are rea
 
 Then open the Swagger UI at <http://localhost:8080/docs/api/> (raw spec: `/docs/api.json`).
 
-`npm start` is the same without source maps, and takes the same two variables. The VS Code **Server** launch configuration behaves identically: it passes `CONFIG_OFFLINE_MODE` and `CONFIG_SERVER_URL` through from the environment VS Code was started in, so exporting them there switches it to online initialization without editing `.vscode/launch.json`.
+`npm start` is the same without source maps, and takes the same two variables. The VS Code **Server** launch configuration behaves identically: it does not set `CONFIG_OFFLINE_MODE` or `CONFIG_SERVER_URL` and inherits them from the environment VS Code was started in, so exporting them there switches it to online initialization without editing `.vscode/launch.json`.
 
 Online initialization needs the `basemap-management` document to exist in that config-server; if it does not, startup fails with `failed to initialize configuration from the config server at "..." - httpResponseError: Config with given name and version was not found (status=404, ...)`.
 
@@ -204,7 +204,7 @@ Validated against `commonBoilerplateV3` from `@map-colonies/schemas`. Defaults a
 | `LOG_PRETTY_PRINT_ENABLED` | `false` | Pretty logs for local reading. |
 | `OPENTELEMETRY_LOGGING_ENABLED` / `OTLP_LOGGER_ENDPOINT_URL` | `false` / unset | OpenTelemetry log export. |
 | `TELEMETRY_TRACING_ENABLED` / `TELEMETRY_TRACING_URL` | `false` / unset | Tracing export. |
-| `CONFIG_OFFLINE_MODE` | `true` | Use local `config/` files only. Only the exact values `true` and `false` are accepted; any other value fails startup, and a blank value counts as unset. Set it to `false` (with `CONFIG_SERVER_URL`) to initialize from config-server instead. |
+| `CONFIG_OFFLINE_MODE` | `true` | Use local `config/` files only. Only the exact values `true` and `false` are accepted; any other value, including an empty one, fails startup. Set it to `false` (with `CONFIG_SERVER_URL`) to initialize from config-server instead. |
 | `CONFIG_SERVER_URL` | n/a | Config manager API base, **including `/api`** (e.g. `https://config.mapcolonies.net/api`); the package appends `/capabilities` and `/config/...`. Required when `CONFIG_OFFLINE_MODE=false`, unused otherwise. Distinct from `CONFIG_MANAGEMENT_URL` above, which is the Basemaps document's origin. |
 | `CONFIG_NAME`, `CONFIG_VERSION` | package name, `latest` | Which document `@map-colonies/config` fetches for itself in online mode. Distinct from the Basemaps document above. |
 
@@ -225,14 +225,15 @@ four combinations are supported:
 | `false` | `false` | config-server (`CONFIG_SERVER_URL`) | config-server (`CONFIG_MANAGEMENT_URL`) |
 | `false` | `true` | config-server (`CONFIG_SERVER_URL`) | Local file ([fallback mode](#fallback-mode)) |
 
-Resolution order for `CONFIG_OFFLINE_MODE`, in [src/common/config.ts](src/common/config.ts):
+How `CONFIG_OFFLINE_MODE` is resolved, in [src/common/config.ts](src/common/config.ts): the service passes
+`offlineMode: true` to `@map-colonies/config`, which lets `CONFIG_OFFLINE_MODE` override it and validates the value
+itself (only `true` and `false`; anything else fails with `optionValidationError`). This is the same pattern as
+`ts-server-boilerplate`. The service never writes to `process.env`; it only rejects an **empty** value up front,
+because the package would coerce it to `false` and silently initialize online:
+`invalid CONFIG_OFFLINE_MODE environment value ""`.
 
-1. An explicit argument to `initConfig()` (tests only).
-2. The environment variable, accepted only as `true` or `false`; a blank value counts as unset.
-3. The default, `true`.
-
-The resolved value is written back to the environment before `@map-colonies/config` is loaded, because that
-package re-reads the `CONFIG_*` variables itself and merges them *over* the options it is given.
+The package reads the `CONFIG_*` variables once, when it is loaded, so they must be set before the process starts
+(shell, VS Code, container or Helm configmap) - not changed at runtime.
 
 Online mode additionally requires `CONFIG_SERVER_URL`. It is the config manager API base **including `/api`**;
 the Helm chart derives it from `global.configManagment.url` and appends `/api` only when it is not already

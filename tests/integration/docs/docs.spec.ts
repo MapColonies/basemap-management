@@ -11,7 +11,7 @@ describe('docs', function () {
   let requestSender: DocsRequestSender;
 
   beforeAll(async function () {
-    await initConfig(true);
+    await initConfig();
   });
 
   beforeEach(async function () {

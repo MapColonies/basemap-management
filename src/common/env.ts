@@ -64,5 +64,5 @@ function getBasemapManagementEnv(config: Pick<ConfigType, 'getAll'>): IBasemapMa
   };
 }
 
-export { getBasemapManagementEnv, parseStrictBoolean };
+export { getBasemapManagementEnv };
 export type { IBasemapManagementEnv };

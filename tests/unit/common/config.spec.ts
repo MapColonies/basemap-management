@@ -40,60 +40,47 @@ describe('initConfig', () => {
   });
 
   describe('CONFIG_OFFLINE_MODE', () => {
-    it('should default to offline mode and not require a config server url when the variable is unset.', async () => {
+    it.each([undefined, 'true', 'false'])(
+      'should always pass offlineMode: true and leave CONFIG_OFFLINE_MODE=%s to the config package.',
+      async (value) => {
+        if (value !== undefined) {
+          process.env.CONFIG_OFFLINE_MODE = value;
+        }
+        process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
+
+        await expect(initConfig()).resolves.toBeUndefined();
+
+        expect(lastOfflineMode()).toBe(true);
+        expect(process.env.CONFIG_OFFLINE_MODE).toBe(value);
+      }
+    );
+
+    it('should not require a config server url when the variable is unset.', async () => {
       await expect(initConfig()).resolves.toBeUndefined();
 
       expect(lastOfflineMode()).toBe(true);
     });
 
-    it('should initialize from the local configuration files when it is explicitly "true".', async () => {
-      process.env.CONFIG_OFFLINE_MODE = 'true';
-
-      await expect(initConfig()).resolves.toBeUndefined();
-
-      expect(lastOfflineMode()).toBe(true);
-    });
-
-    it('should initialize remotely when it is explicitly "false" and a config server url is set.', async () => {
-      process.env.CONFIG_OFFLINE_MODE = 'false';
+    it('should reject an empty value instead of letting the config package coerce it to false (online).', async () => {
+      process.env.CONFIG_OFFLINE_MODE = '';
       process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
 
-      await expect(initConfig()).resolves.toBeUndefined();
-
-      expect(lastOfflineMode()).toBe(false);
-    });
-
-    it('should treat a blank value as unset and remove it, so the config package does not fail to coerce it.', async () => {
-      process.env.CONFIG_OFFLINE_MODE = '   ';
-
-      await expect(initConfig()).resolves.toBeUndefined();
-
-      expect(lastOfflineMode()).toBe(true);
-      expect(process.env.CONFIG_OFFLINE_MODE).toBe('true');
-    });
-
-    it.each(['TRUE', 'False', '1', 'yes'])('should reject the unsupported value "%s" instead of reading it as "not true".', async (value) => {
-      process.env.CONFIG_OFFLINE_MODE = value;
-
-      await expect(initConfig()).rejects.toThrow(/invalid CONFIG_OFFLINE_MODE environment value/);
+      await expect(initConfig()).rejects.toThrow(/invalid CONFIG_OFFLINE_MODE environment value ""/);
       expect(configMock).not.toHaveBeenCalled();
+      expect(process.env.CONFIG_OFFLINE_MODE).toBe('');
     });
 
-    it('should let an explicit caller argument win over the environment, and align the environment with it.', async () => {
-      process.env.CONFIG_OFFLINE_MODE = 'true';
-      process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
+    it('should report the config package validation messages for an invalid value.', async () => {
+      process.env.CONFIG_OFFLINE_MODE = 'TRUE';
+      configMock.mockRejectedValue(
+        new ConfigError('optionValidationError', 'An error occurred while validating the given options', [
+          { message: "'offlineMode' property type must be boolean", path: '{base}.offlineMode', context: { errorType: 'type' } },
+        ])
+      );
 
-      await initConfig(false);
-
-      expect(lastOfflineMode()).toBe(false);
-      expect(process.env.CONFIG_OFFLINE_MODE).toBe('false');
-    });
-
-    it('should not require a config server url when offline mode is requested by the caller.', async () => {
-      await initConfig(true);
-
-      expect(lastOfflineMode()).toBe(true);
-      expect(process.env.CONFIG_OFFLINE_MODE).toBe('true');
+      await expect(initConfig()).rejects.toThrow(
+        /from the local configuration files - optionValidationError: .+\('offlineMode' property type must be boolean\)/
+      );
     });
   });
 
@@ -105,12 +92,12 @@ describe('initConfig', () => {
       expect(configMock).not.toHaveBeenCalled();
     });
 
-    it('should treat a blank config server url as unset.', async () => {
+    it('should treat a blank config server url as unset without modifying it.', async () => {
       process.env.CONFIG_OFFLINE_MODE = 'false';
       process.env.CONFIG_SERVER_URL = '  ';
 
       await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set/);
-      expect(process.env.CONFIG_SERVER_URL).toBeUndefined();
+      expect(process.env.CONFIG_SERVER_URL).toBe('  ');
     });
 
     it('should explain a non-JSON answer from the config server instead of leaking the json parsing error.', async () => {
@@ -142,15 +129,15 @@ describe('initConfig', () => {
 
   describe('independence from BASEMAP_FALLBACK_MODE', () => {
     it.each([
-      { offlineMode: undefined, fallbackMode: 'true', expected: true },
-      { offlineMode: undefined, fallbackMode: 'false', expected: true },
-      { offlineMode: 'true', fallbackMode: 'true', expected: true },
-      { offlineMode: 'true', fallbackMode: 'false', expected: true },
-      { offlineMode: 'false', fallbackMode: 'true', expected: false },
-      { offlineMode: 'false', fallbackMode: 'false', expected: false },
+      { offlineMode: undefined, fallbackMode: 'true' },
+      { offlineMode: undefined, fallbackMode: 'false' },
+      { offlineMode: 'true', fallbackMode: 'true' },
+      { offlineMode: 'true', fallbackMode: 'false' },
+      { offlineMode: 'false', fallbackMode: 'true' },
+      { offlineMode: 'false', fallbackMode: 'false' },
     ])(
-      'should resolve offline mode to $expected for CONFIG_OFFLINE_MODE=$offlineMode and BASEMAP_FALLBACK_MODE=$fallbackMode.',
-      async ({ offlineMode, fallbackMode, expected }) => {
+      'should initialize identically for CONFIG_OFFLINE_MODE=$offlineMode and BASEMAP_FALLBACK_MODE=$fallbackMode.',
+      async ({ offlineMode, fallbackMode }) => {
         if (offlineMode !== undefined) {
           process.env.CONFIG_OFFLINE_MODE = offlineMode;
         }
@@ -159,7 +146,9 @@ describe('initConfig', () => {
 
         await expect(initConfig()).resolves.toBeUndefined();
 
-        expect(lastOfflineMode()).toBe(expected);
+        expect(lastOfflineMode()).toBe(true);
+        expect(process.env.CONFIG_OFFLINE_MODE).toBe(offlineMode);
+        expect(process.env.BASEMAP_FALLBACK_MODE).toBe(fallbackMode);
       }
     );
   });

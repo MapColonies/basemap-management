@@ -1,12 +1,14 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, beforeAll, afterAll, beforeEach, it, expect } from 'vitest';
-import { initConfig, getConfig } from '@src/common/config';
+import type * as configModule from '@src/common/config';
 
 const LOCAL_LOG_LEVEL = 'info';
 
 let server: http.Server;
 let requestedPaths: string[] = [];
+let initConfig: typeof configModule.initConfig;
+let getConfig: typeof configModule.getConfig;
 
 describe('offline configuration initialization', () => {
   beforeAll(async () => {
@@ -20,6 +22,7 @@ describe('offline configuration initialization', () => {
     delete process.env.LOG_LEVEL;
     delete process.env.CONFIG_OFFLINE_MODE;
     process.env.CONFIG_SERVER_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+    ({ initConfig, getConfig } = await import('../../../src/common/config.ts'));
   });
 
   beforeEach(() => {
@@ -43,14 +46,6 @@ describe('offline configuration initialization', () => {
     expect(requestedPaths).toStrictEqual([]);
   });
 
-  it('should write the resolved mode back to the environment so the config package agrees with it.', async () => {
-    delete process.env.CONFIG_OFFLINE_MODE;
-
-    await initConfig();
-
-    expect(process.env.CONFIG_OFFLINE_MODE).toBe('true');
-  });
-
   it('should stay local when CONFIG_OFFLINE_MODE is explicitly "true".', async () => {
     process.env.CONFIG_OFFLINE_MODE = 'true';
 
@@ -60,12 +55,10 @@ describe('offline configuration initialization', () => {
     expect(requestedPaths).toStrictEqual([]);
   });
 
-  it('should treat a blank CONFIG_OFFLINE_MODE as unset instead of silently going online.', async () => {
+  it('should fail explicitly on an empty CONFIG_OFFLINE_MODE instead of silently going online.', async () => {
     process.env.CONFIG_OFFLINE_MODE = '';
 
-    await initConfig();
-
-    expect(getConfig().get('telemetry.logger.level')).toBe(LOCAL_LOG_LEVEL);
+    await expect(initConfig()).rejects.toThrow(/invalid CONFIG_OFFLINE_MODE environment value ""/);
     expect(requestedPaths).toStrictEqual([]);
   });
 

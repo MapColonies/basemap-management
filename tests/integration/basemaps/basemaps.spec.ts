@@ -63,7 +63,7 @@ describe('basemaps', () => {
   };
 
   beforeAll(async () => {
-    await initConfig(true);
+    await initConfig();
   });
 
   beforeEach(async () => {

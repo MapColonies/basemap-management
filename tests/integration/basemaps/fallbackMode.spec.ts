@@ -115,7 +115,7 @@ async function buildApp(options: BuildAppOptions = {}): Promise<[Application, De
   setOrDeleteEnv('BASEMAP_FALLBACK_MODE', options.fallbackMode);
   setOrDeleteEnv('BASEMAP_FALLBACK_STORAGE_PATH', options.storagePath);
   setOrDeleteEnv('BASE_MAPS', options.baseMaps);
-  await initConfig(true);
+  await initConfig();
   return getApp({
     override: [
       { token: SERVICES.LOGGER, provider: { useValue: await jsLogger({ enabled: false }) } },
@@ -154,7 +154,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
   let tempDir: string;
 
   beforeAll(async () => {
-    await initConfig(true);
+    await initConfig();
     [mapProxy, mapProxyUrl] = await startServer((req) => {
       mapProxyRequests.push(req.url ?? '');
       return WMTS_CAPABILITIES_XML;

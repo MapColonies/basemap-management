@@ -120,7 +120,7 @@ describe('getBasemapManagementEnv', () => {
         baseMaps: { basemaps: unknown[] };
         fallback: { storagePath: string };
       };
-      await initConfig(true);
+      await initConfig();
 
       const env = getBasemapManagementEnv(getConfig());
 
@@ -144,7 +144,7 @@ describe('getBasemapManagementEnv', () => {
       process.env.UPLOAD_MAX_SIZE_BYTES = '456';
       process.env.BASEMAP_FALLBACK_STORAGE_PATH = '/var/basemaps/custom.json';
       process.env.BASE_MAPS = JSON.stringify({ basemaps: [{ id: 'from-env' }] });
-      await initConfig(true);
+      await initConfig();
 
       expect(getBasemapManagementEnv(getConfig())).toEqual({
         configServer: { url: 'http://config-server', configName: 'basemaps-test', schemaId: 'https://example.com/schema' },
@@ -160,14 +160,14 @@ describe('getBasemapManagementEnv', () => {
 
     it('ignores an empty environment variable (node-config semantics), keeping the file value', async () => {
       process.env.MAP_SERVER_URL = '';
-      await initConfig(true);
+      await initConfig();
 
       expect(getBasemapManagementEnv(getConfig()).mapServer.url).toBe('http://mapproxy-from-file/api/raster/v1');
     });
 
     it('does not read BASEMAP_FALLBACK_MODE from the config files', async () => {
       writeFileSync(path.join(configDir, 'local-test.json'), JSON.stringify({ fallbackMode: true }));
-      await initConfig(true);
+      await initConfig();
 
       expect(getBasemapManagementEnv(getConfig()).fallbackMode).toBe(false);
     });
@@ -175,7 +175,7 @@ describe('getBasemapManagementEnv', () => {
     it('fails startup with a clear error when BASE_MAPS is not valid JSON', async () => {
       process.env.BASE_MAPS = '{not valid json';
 
-      await expect(initConfig(true)).rejects.toThrow(/__format parser error in BASE_MAPS/);
+      await expect(initConfig()).rejects.toThrow(/__format parser error in BASE_MAPS/);
     });
   });
 
