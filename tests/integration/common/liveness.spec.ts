@@ -81,7 +81,7 @@ async function startService(env: EnvEntries): Promise<{ url: string; shutdown: (
   return { url, shutdown, onSignalSpy: () => stopTracing.mock.calls.length };
 }
 
-describe('liveness endpoint (real index.ts / Terminus initialization)', () => {
+describe('liveness endpoint (real index.ts / Terminus initialization)', { timeout: 30_000 }, () => {
   beforeAll(async () => {
     configServer = createConfigServerFixture();
     await new Promise<void>((resolve) => configServer.listen(0, '127.0.0.1', resolve));

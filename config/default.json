@@ -34,7 +34,7 @@
     }
   },
   "configServer": {
-    "url": "http://config-server",
+    "url": "http://config-server/api",
     "configName": "basemaps",
     "schemaId": "https://mapcolonies.com/common/basemaps/v1"
   },

@@ -8,7 +8,7 @@ import { getConfig, initConfig } from '@src/common/config';
 const SECRET = 'super-secret-token-value';
 const ENV_KEYS = [
   'NODE_CONFIG_DIR',
-  'CONFIG_MANAGEMENT_URL',
+  'CONFIG_SERVER_URL',
   'CONFIG_BASEMAPS_NAME',
   'CONFIG_BASEMAPS_SCHEMA_ID',
   'RASTER_CATALOG_URL',
@@ -130,7 +130,7 @@ describe('getBasemapManagementEnv', () => {
     });
 
     it('should let environment variables override the config files', async () => {
-      process.env.CONFIG_MANAGEMENT_URL = 'http://config-server';
+      process.env.CONFIG_SERVER_URL = 'http://config-server/api';
       process.env.CONFIG_BASEMAPS_NAME = 'basemaps-test';
       process.env.CONFIG_BASEMAPS_SCHEMA_ID = 'https://example.com/schema';
       process.env.RASTER_CATALOG_URL = 'http://raster-catalog';
@@ -144,7 +144,7 @@ describe('getBasemapManagementEnv', () => {
       await initConfig();
 
       expect(getBasemapManagementEnv(getConfig())).toEqual({
-        configServer: { url: 'http://config-server', configName: 'basemaps-test', schemaId: 'https://example.com/schema' },
+        configServer: { url: 'http://config-server/api', configName: 'basemaps-test', schemaId: 'https://example.com/schema' },
         rasterCatalog: { url: 'http://raster-catalog', exposureType: 'ROUTE' },
         mapServer: { url: 'http://mapproxy-from-env', exposureType: 'ROUTE' },
         accessToken: { attributeName: 'access', injectionType: 'header', tokenValue: 'token-from-env' },

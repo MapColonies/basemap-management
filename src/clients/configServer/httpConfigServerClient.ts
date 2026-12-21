@@ -7,7 +7,7 @@ import type { IConfigServerClient, IConfigServerDocument, IConfigServerDocumentW
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
-const API_CONFIG_PATH = '/api/config';
+const API_CONFIG_PATH = '/config';
 const LATEST_VERSION = 'latest';
 const FIRST_VERSION = 1;
 
