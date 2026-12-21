@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.6](https://github.com/MapColonies/basemap-management/compare/v1.2.5...v1.2.6) (2026-12-21)
+
+
+### Bug Fixes
+
+* crash loop back off ([#102](https://github.com/MapColonies/basemap-management/issues/102)) ([f36e9c4](https://github.com/MapColonies/basemap-management/commit/f36e9c4cd3846cf235216fd3a78901dee349656e))
+
 ## [1.2.5](https://github.com/MapColonies/basemap-management/compare/v1.2.4...v1.2.5) (2026-12-21)
 
 
