@@ -197,10 +197,28 @@ describe('FALLBACK_MODE', () => {
       await expect(buildApp({ fallbackMode: 'yes' })).rejects.toThrow(/invalid FALLBACK_MODE/);
     });
 
-    it('never consumes BASE_MAPS as its data source, even when set', async () => {
-      const [, container] = await buildApp({ baseMaps: FIXTURE_BASE_MAPS });
+    it('starts without any fallback configuration', async () => {
+      const [, container] = await buildApp();
 
       expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
+    });
+
+    it('never consumes BASE_MAPS as its data source, even when set', async () => {
+      const [, container] = await buildApp({ storagePath: path.join(tempDir, 'basemaps.json'), baseMaps: FIXTURE_BASE_MAPS });
+
+      expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
+    });
+  });
+
+  describe('fallback mode: missing configuration', () => {
+    it('refuses to start when the whole fallback section is absent', async () => {
+      await expect(buildApp({ fallbackMode: 'true' })).rejects.toThrow(/FALLBACK_MODE=true requires the fallback configuration/);
+    });
+
+    it('refuses to start when the fallback section is incomplete', async () => {
+      await expect(buildApp({ fallbackMode: 'true', storagePath: path.join(tempDir, 'basemaps.json') })).rejects.toThrow(
+        /fallback\.basemaps: Required/
+      );
     });
   });
 

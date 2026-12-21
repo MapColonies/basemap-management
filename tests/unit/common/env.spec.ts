@@ -77,7 +77,8 @@ describe('getBasemapManagementEnv', () => {
         /accessToken\.injectionType: must be "header" or "queryParam"/,
       ],
       ['a missing mapServer section', { mapServer: undefined }, /mapServer: Required/],
-      ['a missing fallback section', { fallback: undefined }, /fallback: Required/],
+      ['a fallback section without storagePath', { fallback: { basemaps: [] } }, /fallback\.storagePath: Required/],
+      ['a fallback section without basemaps', { fallback: { storagePath: '/data/basemaps/basemaps.json' } }, /fallback\.basemaps: Required/],
       ['a non-array fallback.basemaps', { fallback: { storagePath: '/data/basemaps/basemaps.json', basemaps: 'nope' } }, /fallback\.basemaps/],
     ])('fails with a clear error for %s, without echoing the token', (_case, override, expectedMessage) => {
       const error = (() => {
@@ -116,7 +117,6 @@ describe('getBasemapManagementEnv', () => {
       const defaults = JSON.parse(readFileSync(path.join(configDir, 'default.json'), 'utf8')) as {
         configServer: unknown;
         uploadLimits: { maxSizeBytes: number };
-        fallback: { storagePath: string; basemaps: unknown[] };
       };
       await initConfig();
 
@@ -126,7 +126,7 @@ describe('getBasemapManagementEnv', () => {
       expect(env.accessToken).toEqual({ attributeName: 'token', injectionType: 'queryParam', tokenValue: SECRET });
       expect(env.configServer).toEqual(defaults.configServer);
       expect(env.uploadLimits.maxSizeBytes).toBe(defaults.uploadLimits.maxSizeBytes);
-      expect(env.fallback).toEqual(defaults.fallback);
+      expect(env.fallback).toBeUndefined();
     });
 
     it('lets environment variables override the config files', async () => {
@@ -184,6 +184,17 @@ describe('getBasemapManagementEnv', () => {
       process.env.FALLBACK_MODE = 'false';
 
       expect(fromConfig(validConfig()).fallbackMode).toBe(false);
+    });
+
+    it('accepts an absent fallback section, in either mode', () => {
+      const withoutFallback = validConfig();
+      delete withoutFallback.fallback;
+
+      expect(fromConfig(withoutFallback).fallback).toBeUndefined();
+
+      process.env.FALLBACK_MODE = 'true';
+
+      expect(fromConfig(withoutFallback)).toEqual({ ...withoutFallback, fallbackMode: true });
     });
 
     it('is enabled only by an explicit "true"', () => {

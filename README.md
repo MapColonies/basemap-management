@@ -150,8 +150,8 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `rasterCatalog.url` | `RASTER_CATALOG_URL` | integration PyCSW (`''` in production/test) | Raster PyCSW base URL. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
 | `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `2097152` (2 MiB) | Max import package size, enforced by the multipart parser on `POST /basemaps/import/validate`. This service is the only one that enforces it. |
 | - | `FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
-| `fallback.storagePath` | `FALLBACK_STORAGE_PATH` | `/data/basemaps/basemaps.json` | Where [fallback mode](#fallback-mode) persists its local JSON file. Unused in regular mode. |
-| `fallback.basemaps` | `BASE_MAPS` (JSON array, `[...]`) | `[]` in `default.json` (and in `production.json`/`test.json`); the 15 sample basemaps live in the git-ignored `config/local-development.json` | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
+| `fallback.storagePath` | `FALLBACK_STORAGE_PATH` | none | Where [fallback mode](#fallback-mode) persists its local JSON file. The whole `fallback` section is optional and absent from `default.json`: it is only needed (and only read) when `FALLBACK_MODE=true`. If you do provide it, both `storagePath` and `basemaps` are required. |
+| `fallback.basemaps` | `BASE_MAPS` (JSON array, `[...]`) | none | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts (`[]` is valid). Ignored once that file exists, and never read in regular mode. Part of the optional `fallback` section above. |
 
 Example git-ignored `config/local-development.json`:
 
@@ -160,11 +160,11 @@ Example git-ignored `config/local-development.json`:
   "rasterCatalog": { "url": "https://<pycsw-route>/api/raster/v1", "exposureType": "ROUTE" },
   "mapServer": { "url": "https://<mapproxy-route>/api/raster/v1", "exposureType": "ROUTE" },
   "accessToken": { "attributeName": "token", "injectionType": "queryParam", "tokenValue": "<YOUR_MAPPROXY_TOKEN>" },
-  "fallback": { "basemaps": [] }
+  "fallback": { "storagePath": "./config/local-fallback-basemaps.json", "basemaps": [] }
 }
 ```
 
-The sample basemap collection used by `npm run start:fallback` lives in that same file, under `fallback.basemaps`, and only there: `config/default.json` ships `[]`, so no deployed environment (which runs with `NODE_ENV=production`) can be seeded with sample data by accident. node-config loads `local-development.json` whenever `NODE_ENV` is unset, because its deployment name then defaults to `development`. The file is git-ignored, so a fresh clone has no sample basemaps: copy them from a colleague or generate them with [`migrateBasemaps.js`](#basemap-migration-utility). The tests that assert on that collection skip themselves when it is absent.
+The sample basemap collection used by `npm run start:fallback` lives in that same file, under `fallback.basemaps`, and only there: `config/default.json` has no `fallback` section at all, so no deployed environment (which runs with `NODE_ENV=production`) can be seeded with sample data by accident. `npm run start:fallback` and the VS Code **Server (fallback mode)** configuration set `FALLBACK_STORAGE_PATH` only, so `fallback.basemaps` must come from `local-development.json` (or `BASE_MAPS`); without it, startup fails with `fallback.basemaps: Required`. With `FALLBACK_MODE=true` and no `fallback` configuration at all, startup fails with `FALLBACK_MODE=true requires the fallback configuration, which is missing`. A `fallback` section that sets only one of the two keys fails startup in either mode. node-config loads `local-development.json` whenever `NODE_ENV` is unset. The file is git-ignored, so a fresh clone has no sample basemaps: copy them from a colleague or generate them with [`migrateBasemaps.js`](#basemap-migration-utility). The tests that assert on that collection skip themselves when it is absent.
 
 The multipart parser limit is `UPLOAD_MAX_SIZE_BYTES` (import is the only multipart route). The import ZIP reader separately caps the archive at 10 entries and 10 MiB uncompressed.
 
@@ -595,8 +595,8 @@ npm run helm-uninstall
 | `env.{logLevel,logPrettyPrintEnabled}` | `LOG_LEVEL`, `LOG_PRETTY_PRINT_ENABLED` | Rendered by `helm-common`. |
 | `env.{opentelemetryLoggingEnabled,otlpLoggerEndpointUrl}` | `OPENTELEMETRY_LOGGING_ENABLED`, `OTLP_LOGGER_ENDPOINT_URL` | |
 | `env.fallbackMode` | `FALLBACK_MODE` | Disabled by default. See [Fallback mode](#fallback-mode) before enabling - it is what mounts the shared NFS claim, and it requires exactly one replica. |
-| `env.fallbackStoragePath` | `FALLBACK_STORAGE_PATH` | Must fall under `persistence.mountPath` so it survives a pod restart. |
-| `env.fallbackBasemaps` | `BASE_MAPS` (rendered with `toJson`) | Seeds fallback storage on its first start. `[]` by default - populate from `scripts/migrateBasemaps.js`'s output before enabling fallback mode. |
+| `env.fallbackStoragePath` | `FALLBACK_STORAGE_PATH` | Must fall under `persistence.mountPath` so it survives a pod restart. Rendered into the ConfigMap only when `env.fallbackMode` is `true`. |
+| `env.fallbackBasemaps` | `BASE_MAPS` (rendered with `toJson`, only when `env.fallbackMode` is `true`) | Seeds fallback storage on its first start. `[]` by default - populate from `scripts/migrateBasemaps.js`'s output before enabling fallback mode. |
 | `persistence.{existingClaim,subPath,mountPath}` | - | Where fallback mode's storage file lives: the shared `internal-pvc-nfs` claim, under the BMM-only directory `/basemaps` at the volume root, mounted at `/data/basemaps`. This chart never creates, modifies or deletes a PVC - it only references one that already exists in the namespace. Unused in regular mode; `persistence.enabled` is derived from `env.fallbackMode` in `helm/templates/deployment.yaml` and is not an operator knob. |
 
 Chart defaults: 1 replica, container port 8080, service port 80, OpenShift route enabled, ingress disabled (`/basemap-management` path if enabled), liveness/readiness probes on, 100m CPU / 128Mi memory. The placeholder `<CONFIG_MANAGEMENT_URL>` in `global.yaml` must be replaced with the config-server origin, without `/api`.

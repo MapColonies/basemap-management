@@ -28,10 +28,12 @@ const basemapManagementConfigSchema = z.object({
   uploadLimits: z.object({
     maxSizeBytes: z.coerce.number().finite().positive(),
   }),
-  fallback: z.object({
-    storagePath: z.string().min(1),
-    basemaps: z.array(z.unknown()),
-  }),
+  fallback: z
+    .object({
+      storagePath: z.string().min(1),
+      basemaps: z.array(z.unknown()),
+    })
+    .optional(),
 });
 
 type BasemapManagementConfig = z.infer<typeof basemapManagementConfigSchema>;
