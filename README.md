@@ -96,7 +96,7 @@ Then open the Swagger UI at <http://localhost:8080/docs/api/> (raw spec: `/docs/
 
 `npm start` is the same without source maps, and takes the same two variables. The VS Code **Server** launch configuration behaves identically: it does not set `CONFIG_OFFLINE_MODE` or `CONFIG_SERVER_URL` and inherits them from the environment VS Code was started in, so exporting them there switches it to online initialization without editing `.vscode/launch.json`.
 
-Online initialization needs the `basemap-management` document to exist in that config-server; if it does not, startup fails with `failed to initialize configuration from the config server at "..." - httpResponseError: Config with given name and version was not found (status=404, ...)`.
+Online initialization needs the `basemap-management` document to exist in that config-server; if it does not, startup fails with `Failed to initialize configuration from the config server at "..." - httpResponseError: Config with given name and version was not found (status=404, ...)`.
 
 ### Scripts
 

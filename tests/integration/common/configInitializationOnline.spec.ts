@@ -97,7 +97,7 @@ describe('online configuration initialization', () => {
 
     await expect(initConfig()).rejects.toThrow(
       new RegExp(
-        `failed to initialize configuration from the config server at "${baseUrl}".+` +
+        `Failed to initialize configuration from the config server at "${baseUrl}".+` +
           `Config with given name and version was not found.+status=404.+config ${CONFIG_NAME} not found`,
         'su'
       )
