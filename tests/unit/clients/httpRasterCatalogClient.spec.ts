@@ -37,7 +37,7 @@ function rasterRecordXml(opts: { id?: string; productVersion?: string; withLinks
 }
 
 function stubFetch(responseXml: string, status = 200): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn(async (..._args: Parameters<typeof fetch>) => new Response(responseXml, { status }));
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(responseXml, { status }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -47,7 +47,7 @@ describe('HttpRasterCatalogClient', () => {
     vi.unstubAllGlobals();
   });
 
-  it('resolves a matching raster catalog record, mapped to LayerRasterRecord', async () => {
+  it('should resolve a matching raster catalog record, mapped to LayerRasterRecord', async () => {
     stubFetch(searchResultsXml(rasterRecordXml({})));
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
@@ -62,7 +62,7 @@ describe('HttpRasterCatalogClient', () => {
     });
   });
 
-  it('queries PyCSW by productId and productType', async () => {
+  it('should query PyCSW by productId and productType', async () => {
     const fetchMock = stubFetch(searchResultsXml(rasterRecordXml({})));
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
@@ -71,18 +71,18 @@ describe('HttpRasterCatalogClient', () => {
     const [, requestInit] = fetchMock.mock.calls[0] as [string, RequestInit];
 
     expect(requestInit.method).toBe('POST');
-    expect(String(requestInit.body)).toContain('12345');
-    expect(String(requestInit.body)).toContain('Orthophoto');
+    expect(requestInit.body).toContain('12345');
+    expect(requestInit.body).toContain('Orthophoto');
   });
 
-  it('resolves null when no record matches', async () => {
+  it('should resolve null when no record matches', async () => {
     stubFetch(searchResultsXml(''));
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
     await expect(client.resolveLayer(Domain.RASTER, UNIQUENESS)).resolves.toBeNull();
   });
 
-  it('selects the highest productVersion when multiple records match', async () => {
+  it('should select the highest productVersion when multiple records match', async () => {
     stubFetch(searchResultsXml(rasterRecordXml({ id: 'v1', productVersion: '1.0' }) + rasterRecordXml({ id: 'v2', productVersion: '2.0' })));
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
@@ -91,28 +91,28 @@ describe('HttpRasterCatalogClient', () => {
     expect(layer).toMatchObject({ id: 'v2', productVersion: '2.0' });
   });
 
-  it('resolves null for a record missing required fields (no links)', async () => {
+  it('should resolve null for a record missing required fields (no links)', async () => {
     stubFetch(searchResultsXml(rasterRecordXml({ withLinks: false })));
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
     await expect(client.resolveLayer(Domain.RASTER, UNIQUENESS)).resolves.toBeNull();
   });
 
-  it('resolves null for a record missing its id', async () => {
+  it('should resolve null for a record missing its id', async () => {
     stubFetch(searchResultsXml(rasterRecordXml({ id: '' })));
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
     await expect(client.resolveLayer(Domain.RASTER, UNIQUENESS)).resolves.toBeNull();
   });
 
-  it('throws UpstreamServiceError on a non-ok PyCSW response', async () => {
+  it('should throw UpstreamServiceError on a non-ok PyCSW response', async () => {
     stubFetch('', 503);
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
     await expect(client.resolveLayer(Domain.RASTER, UNIQUENESS)).rejects.toMatchObject({ statusCode: 502 });
   });
 
-  it('throws UpstreamServiceError when the request itself fails', async () => {
+  it('should throw UpstreamServiceError when the request itself fails', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Promise.reject(new Error('ECONNREFUSED')))
@@ -122,12 +122,13 @@ describe('HttpRasterCatalogClient', () => {
     await expect(client.resolveLayer(Domain.RASTER, UNIQUENESS)).rejects.toMatchObject({ statusCode: 502 });
   });
 
-  it('throws UpstreamServiceError on an unexpected (non-CSW) response body', async () => {
+  it('should throw UpstreamServiceError on an unexpected (non-CSW) response body', async () => {
     stubFetch('<not-a-csw-response/>');
     const client = new HttpRasterCatalogClient(envWith('http://pycsw'), await jsLogger({ enabled: false }));
 
     await expect(client.resolveLayer(Domain.RASTER, UNIQUENESS)).rejects.toMatchObject({ statusCode: 502 });
   });
+
   describe('access token (same rules as catalog-web-app-bff requestHandlerWithToken)', () => {
     const TOKEN = 'pycsw-secret-token';
 
@@ -140,7 +141,7 @@ describe('HttpRasterCatalogClient', () => {
       return { ...env, rasterCatalog: { url, exposureType }, accessToken: { attributeName: 'token', injectionType, tokenValue: TOKEN } };
     }
 
-    it('adds the token as a query parameter for a ROUTE with queryParam injection', async () => {
+    it('should add the token as a query parameter for a ROUTE with queryParam injection', async () => {
       const fetchMock = stubFetch(searchResultsXml(rasterRecordXml({})));
       const client = new HttpRasterCatalogClient(envWithToken('queryParam'), await jsLogger({ enabled: false }));
 
@@ -152,7 +153,7 @@ describe('HttpRasterCatalogClient', () => {
       expect(JSON.stringify(requestInit.headers ?? {})).not.toContain(TOKEN);
     });
 
-    it('adds the token as a header for a ROUTE with header injection', async () => {
+    it('should add the token as a header for a ROUTE with header injection', async () => {
       const fetchMock = stubFetch(searchResultsXml(rasterRecordXml({})));
       const client = new HttpRasterCatalogClient(envWithToken('header'), await jsLogger({ enabled: false }));
 
@@ -164,7 +165,7 @@ describe('HttpRasterCatalogClient', () => {
       expect(requestInit.headers).toMatchObject({ token: TOKEN });
     });
 
-    it('sends no token to a SERVICE-exposed catalog', async () => {
+    it('should send no token to a SERVICE-exposed catalog', async () => {
       const fetchMock = stubFetch(searchResultsXml(rasterRecordXml({})));
       const client = new HttpRasterCatalogClient(envWithToken('queryParam', 'SERVICE'), await jsLogger({ enabled: false }));
 
@@ -176,7 +177,7 @@ describe('HttpRasterCatalogClient', () => {
       expect(JSON.stringify(requestInit.headers ?? {})).not.toContain(TOKEN);
     });
 
-    it('never exposes the token in the thrown error', async () => {
+    it('should never expose the token in the thrown error', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string) => {

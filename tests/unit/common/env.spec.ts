@@ -58,11 +58,11 @@ describe('getBasemapManagementEnv', () => {
   });
 
   describe('validation', () => {
-    it('returns the validated config values', () => {
+    it('should return the validated config values', () => {
       expect(fromConfig(validConfig())).toEqual({ ...validConfig(), fallbackMode: false });
     });
 
-    it('coerces a numeric size-limit string (env vars are strings)', () => {
+    it('should coerce a numeric size-limit string (env vars are strings)', () => {
       const config = { ...validConfig(), uploadLimits: { maxSizeBytes: '789' } };
 
       expect(fromConfig(config).uploadLimits.maxSizeBytes).toBe(789);
@@ -80,7 +80,7 @@ describe('getBasemapManagementEnv', () => {
       ['a fallback section without storagePath', { fallback: { basemaps: [] } }, /fallback\.storagePath: Required/],
       ['a fallback section without basemaps', { fallback: { storagePath: '/data/basemaps/basemaps.json' } }, /fallback\.basemaps: Required/],
       ['a non-array fallback.basemaps', { fallback: { storagePath: '/data/basemaps/basemaps.json', basemaps: 'nope' } }, /fallback\.basemaps/],
-    ])('fails with a clear error for %s, without echoing the token', (_case, override, expectedMessage) => {
+    ])('should fail with a clear error for %s, without echoing the token', (_case, override, expectedMessage) => {
       const error = (() => {
         try {
           fromConfig({ ...validConfig(), ...override });
@@ -113,7 +113,7 @@ describe('getBasemapManagementEnv', () => {
       rmSync(configDir, { recursive: true, force: true });
     });
 
-    it('reads values from the config files', async () => {
+    it('should read values from the config files', async () => {
       const defaults = JSON.parse(readFileSync(path.join(configDir, 'default.json'), 'utf8')) as {
         configServer: unknown;
         uploadLimits: { maxSizeBytes: number };
@@ -129,7 +129,7 @@ describe('getBasemapManagementEnv', () => {
       expect(env.fallback).toBeUndefined();
     });
 
-    it('lets environment variables override the config files', async () => {
+    it('should let environment variables override the config files', async () => {
       process.env.CONFIG_MANAGEMENT_URL = 'http://config-server';
       process.env.CONFIG_BASEMAPS_NAME = 'basemaps-test';
       process.env.CONFIG_BASEMAPS_SCHEMA_ID = 'https://example.com/schema';
@@ -154,21 +154,21 @@ describe('getBasemapManagementEnv', () => {
       });
     });
 
-    it('ignores an empty environment variable (node-config semantics), keeping the file value', async () => {
+    it('should ignore an empty environment variable (node-config semantics), keeping the file value', async () => {
       process.env.MAP_SERVER_URL = '';
       await initConfig();
 
       expect(getBasemapManagementEnv(getConfig()).mapServer.url).toBe('http://mapproxy-from-file/api/raster/v1');
     });
 
-    it('does not read FALLBACK_MODE from the config files', async () => {
+    it('should not read FALLBACK_MODE from the config files', async () => {
       writeFileSync(path.join(configDir, 'local-test.json'), JSON.stringify({ fallbackMode: true }));
       await initConfig();
 
       expect(getBasemapManagementEnv(getConfig()).fallbackMode).toBe(false);
     });
 
-    it('fails startup with a clear error when BASE_MAPS is not valid JSON', async () => {
+    it('should fail startup with a clear error when BASE_MAPS is not valid JSON', async () => {
       process.env.BASE_MAPS = '{not valid json';
 
       await expect(initConfig()).rejects.toThrow(/__format parser error in BASE_MAPS/);
@@ -176,17 +176,17 @@ describe('getBasemapManagementEnv', () => {
   });
 
   describe('FALLBACK_MODE (raw environment variable)', () => {
-    it('is disabled when unset', () => {
+    it('should be disabled when unset', () => {
       expect(fromConfig(validConfig()).fallbackMode).toBe(false);
     });
 
-    it('is disabled when explicitly "false"', () => {
+    it('should be disabled when explicitly "false"', () => {
       process.env.FALLBACK_MODE = 'false';
 
       expect(fromConfig(validConfig()).fallbackMode).toBe(false);
     });
 
-    it('accepts an absent fallback section, in either mode', () => {
+    it('should accept an absent fallback section, in either mode', () => {
       const withoutFallback = validConfig();
       delete withoutFallback.fallback;
 
@@ -197,13 +197,13 @@ describe('getBasemapManagementEnv', () => {
       expect(fromConfig(withoutFallback)).toEqual({ ...withoutFallback, fallbackMode: true });
     });
 
-    it('is enabled only by an explicit "true"', () => {
+    it('should be enabled only by an explicit "true"', () => {
       process.env.FALLBACK_MODE = 'true';
 
       expect(fromConfig(validConfig()).fallbackMode).toBe(true);
     });
 
-    it.each(['', 'TRUE', '1', 'yes', ' true'])('fails startup for the malformed value %j instead of guessing', (value) => {
+    it.each(['', 'TRUE', '1', 'yes', ' true'])('should fail startup for the malformed value %j instead of guessing', (value) => {
       process.env.FALLBACK_MODE = value;
 
       expect(() => fromConfig(validConfig())).toThrow(/invalid FALLBACK_MODE/);

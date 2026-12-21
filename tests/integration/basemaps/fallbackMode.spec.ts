@@ -185,7 +185,7 @@ describe('FALLBACK_MODE', () => {
   });
 
   describe('normal mode', () => {
-    it.each([undefined, 'false'])('registers the real HTTP data-source clients when FALLBACK_MODE=%s', async (value) => {
+    it.each([undefined, 'false'])('should register the real HTTP data-source clients when FALLBACK_MODE=%s', async (value) => {
       const [, container] = await buildApp({ fallbackMode: value });
 
       expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
@@ -193,17 +193,17 @@ describe('FALLBACK_MODE', () => {
       expect(container.resolve(MAP_SERVER_CAPABILITIES_CLIENT)).toBeInstanceOf(HttpMapServerCapabilitiesClient);
     });
 
-    it('refuses to start on a malformed value instead of silently picking a mode', async () => {
+    it('should refuse to start on a malformed value instead of silently picking a mode', async () => {
       await expect(buildApp({ fallbackMode: 'yes' })).rejects.toThrow(/invalid FALLBACK_MODE/);
     });
 
-    it('starts without any fallback configuration', async () => {
+    it('should start without any fallback configuration', async () => {
       const [, container] = await buildApp();
 
       expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
     });
 
-    it('never consumes BASE_MAPS as its data source, even when set', async () => {
+    it('should never consume BASE_MAPS as its data source, even when set', async () => {
       const [, container] = await buildApp({ storagePath: path.join(tempDir, 'basemaps.json'), baseMaps: FIXTURE_BASE_MAPS });
 
       expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
@@ -211,11 +211,11 @@ describe('FALLBACK_MODE', () => {
   });
 
   describe('fallback mode: missing configuration', () => {
-    it('refuses to start when the whole fallback section is absent', async () => {
+    it('should refuse to start when the whole fallback section is absent', async () => {
       await expect(buildApp({ fallbackMode: 'true' })).rejects.toThrow(/FALLBACK_MODE=true requires the fallback configuration/);
     });
 
-    it('refuses to start when the fallback section is incomplete', async () => {
+    it('should refuse to start when the fallback section is incomplete', async () => {
       await expect(buildApp({ fallbackMode: 'true', storagePath: path.join(tempDir, 'basemaps.json') })).rejects.toThrow(
         /fallback\.basemaps: Required/
       );
@@ -223,7 +223,7 @@ describe('FALLBACK_MODE', () => {
   });
 
   describe('fallback mode: initialization', () => {
-    it('registers a FileConfigServerClient, keeping the real Raster Catalog and MapProxy clients', async () => {
+    it('should register a FileConfigServerClient, keeping the real Raster Catalog and MapProxy clients', async () => {
       const storagePath = path.join(tempDir, 'basemaps.json');
       const [, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
 
@@ -232,19 +232,22 @@ describe('FALLBACK_MODE', () => {
       expect(container.resolve(MAP_SERVER_CAPABILITIES_CLIENT)).toBeInstanceOf(HttpMapServerCapabilitiesClient);
     });
 
-    it('initializes the storage file from BASE_MAPS when none exists yet', async () => {
+    it('should initialize the storage file from BASE_MAPS when none exists yet', async () => {
       const storagePath = path.join(tempDir, 'basemaps.json');
+
       expect(existsSync(storagePath)).toBe(false);
 
       await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
 
       expect(existsSync(storagePath)).toBe(true);
+
       const persisted = JSON.parse(readFileSync(storagePath, 'utf8')) as { version: number; basemaps: unknown[] };
+
       expect(persisted.version).toBe(1);
       expect(persisted.basemaps).toHaveLength(FALLBACK_BASEMAPS.length);
     });
 
-    it('initializes an empty persisted collection when BASE_MAPS is an empty document, without reinitializing on the next start', async () => {
+    it('should initialize an empty persisted collection when BASE_MAPS is an empty document, without reinitializing on the next start', async () => {
       const storagePath = path.join(tempDir, 'basemaps.json');
       await buildApp({ fallbackMode: 'true', storagePath, baseMaps: JSON.stringify([]) });
 
@@ -255,7 +258,7 @@ describe('FALLBACK_MODE', () => {
       expect((await client.getLatest()).document.basemaps).toEqual([]);
     });
 
-    it('lets an existing persisted file take precedence over BASE_MAPS on every start after the first', async () => {
+    it('should let an existing persisted file take precedence over BASE_MAPS on every start after the first', async () => {
       const storagePath = path.join(tempDir, 'basemaps.json');
       await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
 
@@ -275,21 +278,21 @@ describe('FALLBACK_MODE', () => {
       expect(version).toBe(2);
     });
 
-    it('fails startup with a clear error when the persisted file is corrupted', async () => {
+    it('should fail startup with a clear error when the persisted file is corrupted', async () => {
       const storagePath = path.join(tempDir, 'basemaps.json');
       writeFileSync(storagePath, '{ not valid json');
 
       await expect(buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS })).rejects.toThrow(/is corrupted/);
     });
 
-    it('fails startup with a clear error when the persisted file has the wrong shape', async () => {
+    it('should fail startup with a clear error when the persisted file has the wrong shape', async () => {
       const storagePath = path.join(tempDir, 'basemaps.json');
       writeFileSync(storagePath, JSON.stringify({ basemaps: 'not-an-array' }));
 
       await expect(buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS })).rejects.toThrow(/is corrupted/);
     });
 
-    it('fails startup with a clear error when the storage directory does not exist', async () => {
+    it('should fail startup with a clear error when the storage directory does not exist', async () => {
       const storagePath = path.join(tempDir, 'missing-subdir', 'basemaps.json');
 
       await expect(buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS })).rejects.toThrow(/does not exist/);
@@ -298,13 +301,12 @@ describe('FALLBACK_MODE', () => {
 
   describe('fallback mode: request handling', () => {
     let app: Application;
-    let container: DependencyContainer;
     let requestSender: RequestSender<paths, operations>;
     let storagePath: string;
 
     beforeEach(async () => {
       storagePath = path.join(tempDir, 'basemaps.json');
-      [app, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
+      [app] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
       requestSender = await createRequestSender<paths, operations>('openapi3.yaml', app);
     });
 
@@ -312,7 +314,7 @@ describe('FALLBACK_MODE', () => {
       return basemaps.flatMap((basemap) => basemap.layers).filter((layer) => layer.source.type === 'CATALOG_RESOURCE');
     }
 
-    it('lists the fixture basemaps through the real resolution pipeline, conforming to the API spec and output schema', async () => {
+    it('should list the fixture basemaps through the real resolution pipeline, conforming to the API spec and output schema', async () => {
       const response = await requestSender.listBasemaps();
 
       expect(response.status).toBe(httpStatusCodes.OK);
@@ -354,7 +356,7 @@ describe('FALLBACK_MODE', () => {
       expect(mapProxyRequests).toEqual([WMTS_CAPABILITIES_PATH]);
     });
 
-    it('sends the configured access token to PyCSW and MapProxy (queryParam), as in normal mode', async () => {
+    it('should send the configured access token to PyCSW and MapProxy (queryParam), as in normal mode', async () => {
       process.env.ACCESS_TOKEN_TOKEN_VALUE = TOKEN;
       const [tokenApp] = await buildApp({ fallbackMode: 'true', storagePath: path.join(tempDir, 'token.json'), baseMaps: FIXTURE_BASE_MAPS });
       const tokenSender = await createRequestSender<paths, operations>('openapi3.yaml', tokenApp);
@@ -373,7 +375,7 @@ describe('FALLBACK_MODE', () => {
       ]);
     });
 
-    it('does not fall back to static records when PyCSW is unreachable - catalog layers come back UNRESOLVED', async () => {
+    it('should not fall back to static records when PyCSW is unreachable - catalog layers come back UNRESOLVED', async () => {
       process.env.RASTER_CATALOG_URL = 'http://127.0.0.1:1';
       const [unreachableApp] = await buildApp({
         fallbackMode: 'true',
@@ -391,7 +393,7 @@ describe('FALLBACK_MODE', () => {
       }
     });
 
-    it('creates, updates and deletes through the file-backed store, with role validation still applied, and persists across a simulated restart', async () => {
+    it('should create, update and delete through the file-backed store, with role validation still applied, and persist across a simulated restart', async () => {
       const { id: fixtureId, ...fixture } = currentBasemap;
       const writeInput = { ...fixture, layers: fixture.layers.filter((layer) => !UNRESOLVED_LAYER_IDS.includes(layer.id)) };
 
@@ -445,7 +447,7 @@ describe('FALLBACK_MODE', () => {
       expect((await requestSender.getBasemap({ pathParams: { basemapId: currentBasemap.id } })).status).toBe(httpStatusCodes.OK);
     });
 
-    it('re-derives the id on an update that changes the layers, leaving one entry in the file-backed store', async () => {
+    it('should re-derive the id on an update that changes the layers, leaving one entry in the file-backed store', async () => {
       const { id: fixtureId, ...fixture } = currentBasemap;
       const writeInput = { ...fixture, layers: fixture.layers.filter((layer) => !UNRESOLVED_LAYER_IDS.includes(layer.id)) };
       const createResponse = await requestSender.createBasemap({
@@ -465,7 +467,9 @@ describe('FALLBACK_MODE', () => {
       });
 
       expect(updateResponse.status).toBe(httpStatusCodes.OK);
+
       const updated = updateResponse.body as Basemap;
+
       expect(updated.id).not.toBe(created.id);
       expect((await requestSender.getBasemap({ pathParams: { basemapId: created.id } })).status).toBe(httpStatusCodes.NOT_FOUND);
       expect((await requestSender.getBasemap({ pathParams: { basemapId: fixtureId } })).status).toBe(httpStatusCodes.OK);
@@ -477,7 +481,7 @@ describe('FALLBACK_MODE', () => {
       expect((await restartedSender.listBasemaps()).body as unknown[]).toHaveLength(FALLBACK_BASEMAPS.length + 1);
     });
 
-    it('exports a fixture basemap without network access and validates the package back on import', async () => {
+    it('should export a fixture basemap without network access and validate the package back on import', async () => {
       const exportResponse = await request(app).get(`/basemaps/${compositeBasemap.id}/export`).buffer(true).parse(binaryParser);
 
       expect(exportResponse.status).toBe(httpStatusCodes.OK);

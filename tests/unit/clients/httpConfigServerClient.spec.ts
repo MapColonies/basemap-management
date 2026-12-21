@@ -26,8 +26,8 @@ describe('HttpConfigServerClient', () => {
   });
 
   describe('#getLatest', () => {
-    it('composes the URL from the origin-only base + /api/config, with the confirmed query params', async () => {
-      const fetchMock = vi.fn(async (..._args: Parameters<typeof fetch>) => new Response(JSON.stringify({ configs: [] }), { status: 200 }));
+    it('should compose the URL from the origin-only base + /api/config, with the confirmed query params', async () => {
+      const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ configs: [] }), { status: 200 }));
       vi.stubGlobal('fetch', fetchMock);
 
       await client.getLatest();
@@ -41,7 +41,7 @@ describe('HttpConfigServerClient', () => {
       expect(requestedUrl.searchParams.get('version')).toBe('latest');
     });
 
-    it('parses the confirmed { configs: [...] } envelope and finds the matching configName', async () => {
+    it('should parse the confirmed { configs: [...] } envelope and find the matching configName', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(
@@ -54,7 +54,7 @@ describe('HttpConfigServerClient', () => {
       expect(result).toEqual({ document: { basemaps: [] }, version: 3 });
     });
 
-    it('ignores configs entries for a different configName', async () => {
+    it('should ignore configs entries for a different configName', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(
@@ -68,7 +68,7 @@ describe('HttpConfigServerClient', () => {
       expect(result).toEqual({ document: { basemaps: [] }, version: undefined });
     });
 
-    it('leaves version undefined when the matching entry has no version field', async () => {
+    it('should leave version undefined when the matching entry has no version field', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response(JSON.stringify({ configs: [{ configName: 'basemaps', config: { basemaps: [] } }] }), { status: 200 }))
@@ -79,7 +79,7 @@ describe('HttpConfigServerClient', () => {
       expect(result).toEqual({ document: { basemaps: [] }, version: undefined });
     });
 
-    it('returns an empty list with version undefined when no document exists yet (404)', async () => {
+    it('should return an empty list with version undefined when no document exists yet (404)', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response(null, { status: 404 }))
@@ -90,7 +90,7 @@ describe('HttpConfigServerClient', () => {
       expect(result).toEqual({ document: { basemaps: [] }, version: undefined });
     });
 
-    it('throws UpstreamServiceError on a non-ok, non-404 status', async () => {
+    it('should throw UpstreamServiceError on a non-ok, non-404 status', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response(null, { status: 500 }))
@@ -99,7 +99,7 @@ describe('HttpConfigServerClient', () => {
       await expect(client.getLatest()).rejects.toMatchObject({ statusCode: 502 });
     });
 
-    it('throws UpstreamServiceError when the network request itself fails', async () => {
+    it('should throw UpstreamServiceError when the network request itself fails', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.reject(new Error('ECONNREFUSED')))
@@ -108,7 +108,7 @@ describe('HttpConfigServerClient', () => {
       await expect(client.getLatest()).rejects.toMatchObject({ statusCode: 502 });
     });
 
-    it('throws UpstreamServiceError when the response body has no "configs" array', async () => {
+    it('should throw UpstreamServiceError when the response body has no "configs" array', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response(JSON.stringify({ notConfigs: [] }), { status: 200 }))
@@ -119,8 +119,8 @@ describe('HttpConfigServerClient', () => {
   });
 
   describe('#save', () => {
-    it('posts to the origin-only base + /api/config with the confirmed body shape, carrying the base (latest) version', async () => {
-      const fetchMock = vi.fn(async (..._args: Parameters<typeof fetch>) => new Response(null, { status: 200 }));
+    it('should post to the origin-only base + /api/config with the confirmed body shape, carrying the base (latest) version', async () => {
+      const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
       vi.stubGlobal('fetch', fetchMock);
 
       await client.save({ basemaps: [] }, 2);
@@ -147,7 +147,7 @@ describe('HttpConfigServerClient', () => {
       expect(JSON.parse((init as RequestInit).body as string)).toMatchObject({ version: 1 });
     });
 
-    it('resolves with the next version on a successful write', async () => {
+    it('should resolve with the next version on a successful write', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response(null, { status: 200 }))
@@ -158,7 +158,7 @@ describe('HttpConfigServerClient', () => {
       expect(result).toEqual({ version: 3 });
     });
 
-    it('starts at version 1 when there is no previous version', async () => {
+    it('should start at version 1 when there is no previous version', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response(null, { status: 200 }))
@@ -169,7 +169,7 @@ describe('HttpConfigServerClient', () => {
       expect(result).toEqual({ version: 1 });
     });
 
-    it('throws UpstreamServiceError on a non-ok status', async () => {
+    it('should throw UpstreamServiceError on a non-ok status', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response(null, { status: 500 }))
@@ -190,7 +190,7 @@ describe('HttpConfigServerClient', () => {
       });
     });
 
-    it('throws UpstreamServiceError when the network request itself fails', async () => {
+    it('should throw UpstreamServiceError when the network request itself fails', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.reject(new Error('ECONNREFUSED')))

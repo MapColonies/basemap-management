@@ -18,7 +18,7 @@ function makeBasemap(overrides: Partial<PersistedBasemap> & Pick<PersistedBasema
 
 describe('defaultRolePolicy', () => {
   describe('#applyDefaultRoles', () => {
-    it('sets isCurrent on the target and clears it from the previous owner', () => {
+    it('should set isCurrent on the target and clear it from the previous owner', () => {
       const basemaps = [makeBasemap({ id: 'a', isCurrent: true }), makeBasemap({ id: 'b' })];
 
       const next = applyDefaultRoles(basemaps, 'b', { isCurrent: true });
@@ -27,7 +27,7 @@ describe('defaultRolePolicy', () => {
       expect(next.find((basemap) => basemap.id === 'a')?.isCurrent).toBe(false);
     });
 
-    it('sets isForPreview on the target and clears it from the previous owner, independently of isCurrent', () => {
+    it('should set isForPreview on the target and clear it from the previous owner, independently of isCurrent', () => {
       const basemaps = [makeBasemap({ id: 'a', isCurrent: true, isForPreview: true }), makeBasemap({ id: 'b' })];
 
       const next = applyDefaultRoles(basemaps, 'b', { isForPreview: true });
@@ -38,7 +38,7 @@ describe('defaultRolePolicy', () => {
       expect(next.find((basemap) => basemap.id === 'a')?.isForPreview).toBe(false);
     });
 
-    it('allows the same basemap to own both roles at once', () => {
+    it('should allow the same basemap to own both roles at once', () => {
       const basemaps = [makeBasemap({ id: 'a' })];
 
       const next = applyDefaultRoles(basemaps, 'a', { isCurrent: true, isForPreview: true });
@@ -46,7 +46,7 @@ describe('defaultRolePolicy', () => {
       expect(next[0]).toMatchObject({ isCurrent: true, isForPreview: true });
     });
 
-    it('releasing a role (false) only affects the target, never other basemaps', () => {
+    it('should only affect the target, never other basemaps, when a role is released (false)', () => {
       const basemaps = [makeBasemap({ id: 'a', isCurrent: true }), makeBasemap({ id: 'b' })];
 
       const next = applyDefaultRoles(basemaps, 'a', { isCurrent: false });
@@ -54,7 +54,7 @@ describe('defaultRolePolicy', () => {
       expect(findCurrentOwner(next)).toBeUndefined();
     });
 
-    it('leaves both roles unowned when neither is requested - zero owners is valid', () => {
+    it('should leave both roles unowned when neither is requested - zero owners is valid', () => {
       const basemaps = [makeBasemap({ id: 'a' }), makeBasemap({ id: 'b' })];
 
       const next = applyDefaultRoles(basemaps, 'a', {});

@@ -69,7 +69,7 @@ describe('BasemapsManager', () => {
   });
 
   describe('#create', () => {
-    it('creates a basemap and persists it', async () => {
+    it('should create a basemap and persist it', async () => {
       const created = await manager.create(writeInput());
 
       expect(created.id.length).toBeGreaterThan(0);
@@ -78,12 +78,12 @@ describe('BasemapsManager', () => {
       expect(saveSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('rejects an invalid input without ever calling save', async () => {
+    it('should reject an invalid input without ever calling save', async () => {
       await expect(manager.create(writeInput({ name: '' }))).rejects.toThrow(/name/);
       expect(saveSpy).not.toHaveBeenCalled();
     });
 
-    it('claiming isCurrent on a new basemap clears it from the previous owner', async () => {
+    it('should clear isCurrent from the previous owner when a new basemap claims it', async () => {
       const first = await manager.create(writeInput({ isCurrent: true }));
       const second = await manager.create(writeInput({ isCurrent: true }));
 
@@ -121,7 +121,7 @@ describe('BasemapsManager', () => {
     };
     const PERSISTED_CATALOG_SOURCE = { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness: UNIQUENESS };
 
-    it('stores only the input contract on create - read-only fields are dropped, external details are kept whole', async () => {
+    it('should store only the input contract on create - read-only fields are dropped, external details are kept whole', async () => {
       await manager.create(writeInput({ layers: [layerFromRead, external] }));
 
       const [stored] = configServerClient.document.basemaps as PersistedBasemap[];
@@ -129,7 +129,7 @@ describe('BasemapsManager', () => {
       expect(stored?.layers).toEqual([{ id: 'l1', order: 0, opacity: 1, source: PERSISTED_CATALOG_SOURCE }, { ...external }]);
     });
 
-    it('stores only the input contract on update', async () => {
+    it('should store only the input contract on update', async () => {
       const created = await manager.create(writeInput());
 
       await manager.update(created.id, writeInput({ layers: [layerFromRead] }));
@@ -171,7 +171,7 @@ describe('BasemapsManager', () => {
   });
 
   describe('#update', () => {
-    it('fully replaces an existing basemap', async () => {
+    it('should fully replace an existing basemap', async () => {
       const layers = [distinctLayer()];
       const created = await manager.create(writeInput({ layers }));
 
@@ -181,7 +181,7 @@ describe('BasemapsManager', () => {
       expect(updated.name).toBe('Renamed');
     });
 
-    it('throws NotFoundError for an unknown id', async () => {
+    it('should throw NotFoundError for an unknown id', async () => {
       await expect(manager.update('missing-id', writeInput())).rejects.toMatchObject({ statusCode: 404 });
     });
   });
@@ -210,14 +210,14 @@ describe('BasemapsManager', () => {
       source: { type: SourceType.EXTERNAL, details: { protocol: 'XYZ', name: 'n', url: 'https://example.com/{z}/{x}/{y}' } },
     };
 
-    it('creates a basemap whose catalog resource layers all resolve', async () => {
+    it('should create a basemap whose catalog resource layers all resolve', async () => {
       const created = await manager.create(writeInput({ layers: [CATALOG_LAYER] }));
 
       expect(created.layers).toHaveLength(1);
       expect(saveSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('rejects creating a basemap with a nonexistent catalog resource, without saving', async () => {
+    it('should reject creating a basemap with a nonexistent catalog resource, without saving', async () => {
       // eslint-disable-next-line @typescript-eslint/require-await
       const resolver = await workingResolver(async (_domain, uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
       const rejectingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
@@ -230,7 +230,7 @@ describe('BasemapsManager', () => {
       expect(configServerClient.document.basemaps).toHaveLength(0);
     });
 
-    it('rejects the entire write when one of several layers cannot be resolved, even if the others can', async () => {
+    it('should reject the entire write when one of several layers cannot be resolved, even if the others can', async () => {
       // eslint-disable-next-line @typescript-eslint/require-await
       const resolver = await workingResolver(async (_domain, uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
       const rejectingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
@@ -241,7 +241,7 @@ describe('BasemapsManager', () => {
       expect(saveSpy).not.toHaveBeenCalled();
     });
 
-    it('rejects updating a basemap with a nonexistent catalog resource, leaving the stored document untouched', async () => {
+    it('should reject updating a basemap with a nonexistent catalog resource, leaving the stored document untouched', async () => {
       const created = await manager.create(writeInput({ layers: [CATALOG_LAYER] }));
       const before = structuredClone(configServerClient.document);
       // eslint-disable-next-line @typescript-eslint/require-await
@@ -252,7 +252,7 @@ describe('BasemapsManager', () => {
       expect(configServerClient.document).toEqual(before);
     });
 
-    it('distinguishes a Raster Catalog communication failure (502) from a nonexistent resource (400)', async () => {
+    it('should distinguish a Raster Catalog communication failure (502) from a nonexistent resource (400)', async () => {
       // eslint-disable-next-line @typescript-eslint/require-await
       const resolver = await workingResolver(async () => {
         throw new Error('Raster PyCSW request failed: ECONNREFUSED');
@@ -263,7 +263,7 @@ describe('BasemapsManager', () => {
       expect(saveSpy).not.toHaveBeenCalled();
     });
 
-    it('does not introduce resolved layer records or capabilities into the persisted JSON on a successful write', async () => {
+    it('should not introduce resolved layer records or capabilities into the persisted JSON on a successful write', async () => {
       await manager.create(writeInput({ layers: [CATALOG_LAYER] }));
 
       const [stored] = configServerClient.document.basemaps as PersistedBasemap[];
@@ -271,7 +271,7 @@ describe('BasemapsManager', () => {
       expect(stored?.layers).toEqual([{ id: 'layer-1', order: 0, opacity: 1, source: CATALOG_LAYER.source }]);
     });
 
-    it('still returns the resolved layer in the response, without a second round of resolution calls', async () => {
+    it('should still return the resolved layer in the response, without a second round of resolution calls', async () => {
       const resolveLayer = vi.fn(async () => Promise.resolve(RESOLVABLE_RECORD));
       const resolver = await workingResolver(resolveLayer);
       const resolvingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
@@ -284,7 +284,7 @@ describe('BasemapsManager', () => {
   });
 
   describe('#remove', () => {
-    it('deletes an existing basemap', async () => {
+    it('should delete an existing basemap', async () => {
       const created = await manager.create(writeInput());
 
       await manager.remove(created.id);
@@ -292,7 +292,7 @@ describe('BasemapsManager', () => {
       await expect(manager.list()).resolves.toHaveLength(0);
     });
 
-    it('throws NotFoundError for an unknown id', async () => {
+    it('should throw NotFoundError for an unknown id', async () => {
       await expect(manager.remove('missing-id')).rejects.toMatchObject({ statusCode: 404 });
       expect(saveSpy).not.toHaveBeenCalled();
     });
@@ -358,11 +358,11 @@ describe('BasemapsManager', () => {
   });
 
   describe('#getById / #list', () => {
-    it('throws NotFoundError when the basemap does not exist', async () => {
+    it('should throw NotFoundError when the basemap does not exist', async () => {
       await expect(manager.getById('missing-id')).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    it('lists every persisted basemap', async () => {
+    it('should list every persisted basemap', async () => {
       await manager.create(writeInput({ name: 'A' }));
       await manager.create(writeInput({ name: 'B' }));
 
@@ -371,7 +371,7 @@ describe('BasemapsManager', () => {
       expect(basemaps.map((basemap) => basemap.name).sort()).toEqual(['A', 'B']);
     });
 
-    it('still returns a previously-valid catalog resource as UNRESOLVED on read when it can no longer be found, without failing', async () => {
+    it('should still return a previously-valid catalog resource as UNRESOLVED on read when it can no longer be found, without failing', async () => {
       const created = await manager.create(
         writeInput({
           layers: [
@@ -403,7 +403,7 @@ describe('BasemapsManager', () => {
   describe('malformed persisted data', () => {
     const CORRUPT_ENTRY = { id: 'corrupt-1', name: 42 } as unknown as PersistedBasemap;
 
-    it('#list skips a corrupt entry, keeps valid ones, and logs it with its id', async () => {
+    it('should skip a corrupt entry in #list, keep valid ones, and log it with its id', async () => {
       const created = await manager.create(writeInput({ name: 'A' }));
       configServerClient.document.basemaps = [...configServerClient.document.basemaps, CORRUPT_ENTRY];
       const logger = fakeLogger();
@@ -415,19 +415,19 @@ describe('BasemapsManager', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: 'corrupt-1' }));
     });
 
-    it('#getById fails closed (not 404) for a present-but-corrupt entry', async () => {
+    it('should fail closed in #getById (not 404) for a present-but-corrupt entry', async () => {
       configServerClient.document.basemaps = [CORRUPT_ENTRY];
 
       await expect(manager.getById('corrupt-1')).rejects.toMatchObject({ statusCode: 500 });
     });
 
-    it('#getById still returns 404 for a truly missing id, not the corrupt-data error', async () => {
+    it('should still return 404 from #getById for a truly missing id, not the corrupt-data error', async () => {
       configServerClient.document.basemaps = [CORRUPT_ENTRY];
 
       await expect(manager.getById('does-not-exist')).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    it('a write preserves a pre-existing corrupt sibling entry untouched rather than dropping it', async () => {
+    it('should preserve a pre-existing corrupt sibling entry untouched on write rather than dropping it', async () => {
       configServerClient.document.basemaps = [CORRUPT_ENTRY];
 
       await manager.create(writeInput({ name: 'A' }));
@@ -614,7 +614,9 @@ describe('BasemapsManager', () => {
 
       expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
       expect(results.find((result) => result.status === 'rejected')?.reason).toMatchObject({ statusCode: 409 });
+
       const stored = configServerClient.document.basemaps as PersistedBasemap[];
+
       expect(stored.filter((basemap) => basemap.id === generateBasemapId(layers))).toHaveLength(1);
     });
 
@@ -771,7 +773,7 @@ describe('BasemapsManager', () => {
   });
 
   describe('concurrency / config-server failures', () => {
-    it('serializes concurrent writes so each is based on the previous one (no lost updates)', async () => {
+    it('should serialize concurrent writes so each is based on the previous one (no lost updates)', async () => {
       const created = await manager.create(writeInput());
 
       await Promise.all([manager.create(writeInput({ name: 'X' })), manager.create(writeInput({ name: 'Y' }))]);
@@ -782,7 +784,7 @@ describe('BasemapsManager', () => {
       expect(basemaps.find((basemap) => basemap.id === created.id)).toBeDefined();
     });
 
-    it('propagates a config-server failure and still allows the next operation to proceed', async () => {
+    it('should propagate a config-server failure and still allows the next operation to proceed', async () => {
       const failingClient: IConfigServerClient = {
         getLatest: async () => Promise.reject(new Error('config-server unreachable')),
         save: configServerClient.save.bind(configServerClient),

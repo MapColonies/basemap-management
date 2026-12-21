@@ -73,7 +73,7 @@ async function initConfig(): Promise<void> {
   const isOnlineMode = offlineModeValue === 'false';
   const configServerUrl = process.env[CONFIG_SERVER_URL]?.trim();
 
-  if (isOnlineMode && !configServerUrl) {
+  if (isOnlineMode && (configServerUrl === undefined || configServerUrl === '')) {
     throw new Error(
       `Cannot initialize configuration: ${CONFIG_OFFLINE_MODE} is "false" but ${CONFIG_SERVER_URL} is not set. ` +
         `Provide a config server URL or set ${CONFIG_OFFLINE_MODE} = true to use local config files`

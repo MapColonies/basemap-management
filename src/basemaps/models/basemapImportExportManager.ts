@@ -1,5 +1,4 @@
 import { inject, injectable } from 'tsyringe';
-import mimeTypes from 'mime-types';
 import type { Logger } from '@map-colonies/js-logger';
 import { SERVICES } from '@common/constants';
 import { NotFoundError, UpstreamServiceError } from '@common/errors';

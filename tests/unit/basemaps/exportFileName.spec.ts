@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { basemapExportFileName } from '@src/basemaps/packaging/exportFileName';
 
 describe('basemapExportFileName', () => {
-  it('names the package after the basemap', () => {
+  it('should name the package after the basemap', () => {
     expect(basemapExportFileName('World Imagery', 'basemap-01')).toBe('World Imagery.zip');
   });
 
-  it('keeps a non-ASCII name as it is - the name is what makes the file meaningful', () => {
+  it('should keep a non-ASCII name as it is - the name is what makes the file meaningful', () => {
     expect(basemapExportFileName('מפת בסיס', 'basemap-01')).toBe('מפת בסיס.zip');
   });
 
@@ -18,21 +18,21 @@ describe('basemapExportFileName', () => {
     ['surrounding whitespace', '   world imagery   ', 'world imagery.zip'],
     ['a leading dot, which would hide the file', '...hidden', 'hidden.zip'],
     ['trailing dots and spaces, which Windows strips', 'world. . ', 'world.zip'],
-  ])('strips %s', (_label, name, expected) => {
+  ])('should strip %s', (_label, name, expected) => {
     expect(basemapExportFileName(name, 'basemap-01')).toBe(expected);
   });
 
-  it('caps a very long name so the file name stays usable', () => {
+  it('should cap a very long name so the file name stays usable', () => {
     const fileName = basemapExportFileName('a'.repeat(500), 'basemap-01');
 
     expect(fileName).toBe(`${'a'.repeat(80)}.zip`);
   });
 
-  it('falls back to the basemap id when the name sanitizes away to nothing', () => {
+  it('should fall back to the basemap id when the name sanitizes away to nothing', () => {
     expect(basemapExportFileName('///', 'basemap-01')).toBe('basemap-01.zip');
   });
 
-  it('falls back to a generic name when neither the name nor the id survives sanitization', () => {
+  it('should fall back to a generic name when neither the name nor the id survives sanitization', () => {
     expect(basemapExportFileName('///', '???')).toBe('basemap.zip');
   });
 });

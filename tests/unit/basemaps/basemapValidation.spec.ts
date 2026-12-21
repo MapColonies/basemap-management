@@ -40,30 +40,30 @@ function layerAt(input: BasemapWriteInput, index: number): BasemapLayerInput {
 }
 
 describe('validateBasemapWriteInput', () => {
-  it('accepts a well-formed input', () => {
+  it('should accept a well-formed input', () => {
     expect(() => validateBasemapWriteInput(baseInput())).not.toThrow();
   });
 
-  it('rejects an empty name', () => {
+  it('should reject an empty name', () => {
     const input = { ...baseInput(), name: '   ' };
 
     expect(() => validateBasemapWriteInput(input)).toThrow(/name/);
   });
 
-  it('rejects a missing thumbnail url', () => {
+  it('should reject a missing thumbnail url', () => {
     const input = { ...baseInput(), thumbnail: { url: '' } };
 
     expect(() => validateBasemapWriteInput(input)).toThrow(/thumbnail/);
   });
 
-  it('rejects opacity above 1', () => {
+  it('should reject opacity above 1', () => {
     const input = baseInput();
     layerAt(input, 0).opacity = 1.5;
 
     expect(() => validateBasemapWriteInput(input)).toThrow(/opacity/);
   });
 
-  it('rejects opacity below 0', () => {
+  it('should reject opacity below 0', () => {
     const input = baseInput();
     layerAt(input, 0).opacity = -0.1;
 
@@ -73,7 +73,7 @@ describe('validateBasemapWriteInput', () => {
   it.each([
     ['an empty productId', { productId: '', productType: ProductType.ORTHOPHOTO }],
     ['an unrecognized productType', { productId: '12345', productType: 'NotARealProductType' as ProductType }],
-  ])('accepts a CATALOG_RESOURCE layer with %s - it resolves as UNRESOLVED instead of failing the request', (_label, uniqueness) => {
+  ])('should accept a CATALOG_RESOURCE layer with %s - it resolves as UNRESOLVED instead of failing the request', (_label, uniqueness) => {
     const input = baseInput();
     input.layers[0] = { ...layerAt(input, 0), source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness } };
 
@@ -85,14 +85,14 @@ describe('validateBasemapWriteInput', () => {
     ['no productId', { productType: ProductType.ORTHOPHOTO }],
     ['no productType', { productId: '12345' }],
     ['an empty uniqueness', {}],
-  ])('rejects a CATALOG_RESOURCE layer with %s - productId/productType are required', (_label, uniqueness) => {
+  ])('should reject a CATALOG_RESOURCE layer with %s - productId/productType are required', (_label, uniqueness) => {
     const input = baseInput();
     input.layers[0] = { ...layerAt(input, 0), source: { type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness } } as BasemapLayerInput;
 
     expect(() => validateBasemapWriteInput(input)).toThrow();
   });
 
-  it('rejects an EXTERNAL layer with an unrecognized protocol', () => {
+  it('should reject an EXTERNAL layer with an unrecognized protocol', () => {
     const input = baseInput();
     input.layers[1] = {
       ...layerAt(input, 1),
@@ -102,7 +102,7 @@ describe('validateBasemapWriteInput', () => {
     expect(() => validateBasemapWriteInput(input)).toThrow(/protocol/);
   });
 
-  it('rejects an EXTERNAL layer missing details.name', () => {
+  it('should reject an EXTERNAL layer missing details.name', () => {
     const input = baseInput();
     input.layers[1] = {
       ...layerAt(input, 1),
@@ -112,14 +112,14 @@ describe('validateBasemapWriteInput', () => {
     expect(() => validateBasemapWriteInput(input)).toThrow(/name/);
   });
 
-  it('rejects an EXTERNAL layer missing details.url', () => {
+  it('should reject an EXTERNAL layer missing details.url', () => {
     const input = baseInput();
     input.layers[1] = { ...layerAt(input, 1), source: { type: SourceType.EXTERNAL, details: { protocol: 'XYZ', name: 'n', url: '' } } };
 
     expect(() => validateBasemapWriteInput(input)).toThrow(/url/);
   });
 
-  it('accepts EXTERNAL details carrying additional provider-specific keys under extras', () => {
+  it('should accept EXTERNAL details carrying additional provider-specific keys under extras', () => {
     const input = baseInput();
     input.layers[1] = {
       ...layerAt(input, 1),
@@ -132,14 +132,14 @@ describe('validateBasemapWriteInput', () => {
     expect(() => validateBasemapWriteInput(input)).not.toThrow();
   });
 
-  it('rejects duplicate layer ids', () => {
+  it('should reject duplicate layer ids', () => {
     const input = baseInput();
     input.layers[1] = { ...layerAt(input, 1), id: layerAt(input, 0).id };
 
     expect(() => validateBasemapWriteInput(input)).toThrow(`duplicate layer id "${layerAt(input, 0).id}" (layers at positions 0, 1)`);
   });
 
-  it('rejects duplicate layer orders', () => {
+  it('should reject duplicate layer orders', () => {
     const input = baseInput();
     input.layers[1] = { ...layerAt(input, 1), order: layerAt(input, 0).order };
 
