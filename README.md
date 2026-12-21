@@ -87,7 +87,7 @@ npm run start:dev
 To initialize the configuration from a config-server instead, export the two variables - no source or `package.json` change is involved:
 
 ```bash
-CONFIG_OFFLINE_MODE=false CONFIG_SERVER_URL=https://config.mapcolonies.net/api npm run start:dev
+CONFIG_OFFLINE_MODE=false CONFIG_SERVER_URL=http://config-server/api npm run start:dev
 ```
 
 Service settings (MapProxy, Raster Catalog, config-server, access token) are read from `config/default.json`, so edit them there - or, for anything you don't want tracked (e.g. a MapProxy token), in a git-ignored `config/local-development.json` (see [Configuration](#configuration)). Environment variables still override both. `CONFIG_MANAGEMENT_URL` (basemap persistence) defaults to `http://config-server`, so point it at a reachable config-server origin - see [Config-server URLs](#config-server-urls).
@@ -205,7 +205,7 @@ Validated against `commonBoilerplateV3` from `@map-colonies/schemas`. Defaults a
 | `OPENTELEMETRY_LOGGING_ENABLED` / `OTLP_LOGGER_ENDPOINT_URL` | `false` / unset | OpenTelemetry log export. |
 | `TELEMETRY_TRACING_ENABLED` / `TELEMETRY_TRACING_URL` | `false` / unset | Tracing export. |
 | `CONFIG_OFFLINE_MODE` | `true` | Use local `config/` files only. Only the exact values `true` and `false` are accepted; any other value, including an empty one, fails startup. Set it to `false` (with `CONFIG_SERVER_URL`) to initialize from config-server instead. |
-| `CONFIG_SERVER_URL` | n/a | Config manager API base, **including `/api`** (e.g. `https://config.mapcolonies.net/api`); the package appends `/capabilities` and `/config/...`. Required when `CONFIG_OFFLINE_MODE=false`, unused otherwise. Distinct from `CONFIG_MANAGEMENT_URL` above, see [Config-server URLs](#config-server-urls). |
+| `CONFIG_SERVER_URL` | n/a | Config manager API base, **including `/api`** (e.g. `http://config-server/api`); the package appends `/capabilities` and `/config/...`. Required when `CONFIG_OFFLINE_MODE=false`, unused otherwise. Distinct from `CONFIG_MANAGEMENT_URL` above, see [Config-server URLs](#config-server-urls). |
 | `CONFIG_NAME`, `CONFIG_VERSION` | package name, `latest` | Which document `@map-colonies/config` fetches for itself in online mode. Distinct from the Basemaps document above. |
 
 Request body limit (`server.request.payload.limit`, `1mb`) and response compression are set in `config/default.json`. The Helm chart maps `env.requestPayloadLimit` and `env.responseCompressionEnabled` to `REQUEST_PAYLOAD_LIMIT` and `RESPONSE_COMPRESSION_ENABLED`.
@@ -599,7 +599,7 @@ npm run helm-uninstall
 | `env.baseMaps` | `BASE_MAPS` (rendered with `toJson`) | Seeds fallback storage on its first start. `[]` by default - populate from `scripts/migrateBasemaps.js`'s output before enabling fallback mode. |
 | `persistence.{existingClaim,subPath,mountPath}` | - | Where fallback mode's storage file lives: the shared `internal-pvc-nfs` claim, under the BMM-only directory `/basemaps` at the volume root, mounted at `/data/basemaps`. This chart never creates, modifies or deletes a PVC - it only references one that already exists in the namespace. Unused in regular mode; `persistence.enabled` is derived from `env.basemapFallbackMode` in `helm/templates/deployment.yaml` and is not an operator knob. |
 
-Chart defaults: 1 replica, container port 8080, service port 80, OpenShift route enabled, ingress disabled (`/basemap-management` path if enabled), liveness/readiness probes on, 100m CPU / 128Mi memory. The placeholder `<CONFIG_MANAGEMENT_URL>` in `global.yaml` must be replaced.
+Chart defaults: 1 replica, container port 8080, service port 80, OpenShift route enabled, ingress disabled (`/basemap-management` path if enabled), liveness/readiness probes on, 100m CPU / 128Mi memory. The placeholder `<CONFIG_MANAGEMENT_URL>` in `global.yaml` must be replaced with the config-server origin, without `/api`.
 
 Deployment considerations:
 
@@ -733,6 +733,7 @@ Troubleshooting:
 | Symptom | Likely cause |
 | --- | --- |
 | `502` on every `/basemaps` call | config-server unreachable or returned an error. Check `CONFIG_MANAGEMENT_URL` (origin only). |
+| `GET /basemaps` unexpectedly returns an empty list and writes fail with `502` | `CONFIG_MANAGEMENT_URL` ends in `/api`, so BMM requests `/api/api/config`, which answers `404`. Set it to the origin only, see [Config-server URLs](#config-server-urls). |
 | All catalog layers have `status: 'UNRESOLVED'` | Expected if `RASTER_CATALOG_URL` is empty. Otherwise check `RASTER_CATALOG_URL`, `MAP_SERVER_URL`, and the warn/error logs from `CatalogResourceResolver`/`HttpRasterCatalogClient`. |
 | Export returns `502` | The stored thumbnail URL cannot be fetched (e.g. data-service unreachable). |
 | `config not initialized` / config schema errors at startup | Run with `npm run start:dev`, or provide `CONFIG_SERVER_URL`, `CONFIG_NAME`, `CONFIG_VERSION`. |

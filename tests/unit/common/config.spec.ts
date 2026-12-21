@@ -93,7 +93,7 @@ describe('initConfig', () => {
       configMock.mockRejectedValue(new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`));
 
       await expect(initConfig()).rejects.toThrow(
-        new RegExp(`the config server at "${CONFIG_SERVER_URL}" answered with a non-JSON body.+points at the config manager API`, 'su')
+        new RegExp(`the config server at "${CONFIG_SERVER_URL}" answered with a non-JSON body.+is the config manager API base including /api`, 'su')
       );
     });
 
