@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.4](https://github.com/MapColonies/basemap-management/compare/v1.2.3...v1.2.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* npm run start-dev ([#88](https://github.com/MapColonies/basemap-management/issues/88)) ([b4d0891](https://github.com/MapColonies/basemap-management/commit/b4d0891bc02c11141d3cbc713a08c365415ad4b2))
+* offline mode (MAPCO-11721) ([#91](https://github.com/MapColonies/basemap-management/issues/91)) ([3ec0b81](https://github.com/MapColonies/basemap-management/commit/3ec0b8193a6f6f4efa9230c61027bff4f9002379))
+* revert image sniffing (MAPCO-11721) ([#93](https://github.com/MapColonies/basemap-management/issues/93)) ([cac2169](https://github.com/MapColonies/basemap-management/commit/cac2169e7bfd5ba7ebaaa37a1587118fe078abe7))
+* set offline mode as default (MAPCO-11721) ([#90](https://github.com/MapColonies/basemap-management/issues/90)) ([cf44d78](https://github.com/MapColonies/basemap-management/commit/cf44d78818455f77ca642ebf208f51183f410b8f))
+* should refuse to delete the current default basemap ([#92](https://github.com/MapColonies/basemap-management/issues/92)) ([f50b76b](https://github.com/MapColonies/basemap-management/commit/f50b76b9b826cc51112c46f4627d25ee1916afda))
+
+
+### Dependency Updates
+
+* bump @map-colonies/schemas from 1.29.0 to 1.30.0 ([#94](https://github.com/MapColonies/basemap-management/issues/94)) ([9ff8208](https://github.com/MapColonies/basemap-management/commit/9ff8208adc9194bb8fec655b571ed67966b49359))
+
 ## [1.2.3](https://github.com/MapColonies/basemap-management/compare/v1.2.2...v1.2.3) (2026-12-16)
 
 
