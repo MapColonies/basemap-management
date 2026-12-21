@@ -5,7 +5,7 @@ import { HttpConfigServerClient } from '@src/clients/configServer/httpConfigServ
 import type { IBasemapManagementEnv } from '@src/common/env';
 
 const TEST_ENV: IBasemapManagementEnv = {
-  configServer: { url: 'http://config-server', configName: 'basemaps', schemaId: 'https://mapcolonies.com/common/basemaps/v1' },
+  configServer: { url: 'http://config-server/api', configName: 'basemaps', schemaId: 'https://mapcolonies.com/common/basemaps/v1' },
   rasterCatalog: { url: '', exposureType: 'SERVICE' },
   mapServer: { url: '', exposureType: 'SERVICE' },
   accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '' },

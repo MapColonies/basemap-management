@@ -1,6 +1,6 @@
 {
   "configServer": {
-    "url": "CONFIG_MANAGEMENT_URL",
+    "url": "CONFIG_SERVER_URL",
     "configName": "CONFIG_BASEMAPS_NAME",
     "schemaId": "CONFIG_BASEMAPS_SCHEMA_ID"
   },

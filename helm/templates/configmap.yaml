@@ -8,8 +8,7 @@
   REQUEST_PAYLOAD_LIMIT: {{ .Values.env.requestPayloadLimit | quote }}
   RESPONSE_COMPRESSION_ENABLED: {{ .Values.env.responseCompressionEnabled | quote }}
 {{- end }}
-  CONFIG_MANAGEMENT_URL: {{ $CONFIG_MANAGER_OBJECT.url | quote }}
-  CONFIG_SERVER_URL: {{ printf "%s/api" (trimSuffix "/" $CONFIG_MANAGER_OBJECT.url) | quote }}
+  CONFIG_SERVER_URL: {{ trimSuffix "/" $CONFIG_MANAGER_OBJECT.url | quote }}
   CONFIG_NAME: {{ quote .Values.env.configName }}
   CONFIG_VERSION: {{ quote .Values.env.configVersion }}
   CONFIG_OFFLINE_MODE: {{ quote .Values.env.configOfflineMode }}

@@ -16,7 +16,7 @@ import { FileConfigServerClient } from '@src/clients/configServer/fileConfigServ
 import { HttpConfigServerClient } from '@src/clients/configServer/httpConfigServerClient';
 
 const CONFIG_SERVER_ENV = {
-  configServer: { url: 'http://config-server', configName: 'basemaps', schemaId: 'https://mapcolonies.com/common/basemaps/v1' },
+  configServer: { url: 'http://config-server/api', configName: 'basemaps', schemaId: 'https://mapcolonies.com/common/basemaps/v1' },
 } as IBasemapManagementEnv;
 
 function basemap(id: string, roles = { isCurrent: false, isForPreview: false }): PersistedBasemap {

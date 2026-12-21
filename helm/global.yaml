@@ -1,7 +1,7 @@
 global:
   configManagment:
     enabled: true
-    url: <CONFIG_MANAGEMENT_URL>
+    url: <CONFIG_SERVER_URL>
   imageRegistry: acrarolibotnonprod.azurecr.io
   imagePullSecrets:
     - my-registry
