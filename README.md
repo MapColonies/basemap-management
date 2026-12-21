@@ -78,7 +78,7 @@ npm install
 
 ### Run locally
 
-`start:dev` builds the project with source maps and starts the server on port 8080. Configuration initialization is offline by default, so no config-server is needed:
+`start:dev` builds the project with source maps and starts the server on port 8080 (`server.port` in `config/default.json`, you can change it so it does not clash with the BFF on 8080 locally; set `SERVER_PORT` to change it). Configuration initialization is offline by default, so no config-server is needed:
 
 ```bash
 npm run start:dev
@@ -199,7 +199,7 @@ Validated against `commonBoilerplateV3` from `@map-colonies/schemas`. Defaults a
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SERVER_PORT` | `8080` | HTTP port. The Dockerfile also sets `8080`. |
+| `SERVER_PORT` | `8080` (`config/default.json`, local runs) | HTTP port. Deployments always run on `8080`: the Dockerfile sets `SERVER_PORT=8080`, and the Helm chart sets it from `configValues.containerPorts.http` (`8080`). |
 | `LOG_LEVEL` | `info` | Log level. |
 | `LOG_PRETTY_PRINT_ENABLED` | `false` | Pretty logs for local reading. |
 | `OPENTELEMETRY_LOGGING_ENABLED` / `OTLP_LOGGER_ENDPOINT_URL` | `false` / unset | OpenTelemetry log export. |
