@@ -90,7 +90,7 @@ To initialize the configuration from a config-server instead, export the two var
 CONFIG_OFFLINE_MODE=false CONFIG_SERVER_URL=https://config.mapcolonies.net/api npm run start:dev
 ```
 
-Service settings (MapProxy, Raster Catalog, config-server, access token) are read from `config/default.json`, so edit them there - or, for anything you don't want tracked (e.g. a MapProxy token), in a git-ignored `config/local-development.json` (see [Configuration](#configuration)). Environment variables still override both. `CONFIG_MANAGEMENT_URL` defaults to `http://localhost:8080`, which is also this service's own port, so point it elsewhere or change `SERVER_PORT`.
+Service settings (MapProxy, Raster Catalog, config-server, access token) are read from `config/default.json`, so edit them there - or, for anything you don't want tracked (e.g. a MapProxy token), in a git-ignored `config/local-development.json` (see [Configuration](#configuration)). Environment variables still override both. `CONFIG_MANAGEMENT_URL` (basemap persistence) defaults to `http://config-server`, so point it at a reachable config-server origin - see [Config-server URLs](#config-server-urls).
 
 Then open the Swagger UI at <http://localhost:8080/docs/api/> (raw spec: `/docs/api.json`).
 
@@ -138,7 +138,7 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 
 | Config path | Variable | Default (`default.json`) | Description |
 | --- | --- | --- | --- |
-| `configServer.url` | `CONFIG_MANAGEMENT_URL` | `http://localhost:8080` | config-server **origin only**, without `/api/config` (the service appends it). |
+| `configServer.url` | `CONFIG_MANAGEMENT_URL` | `http://config-server` | Basemap persistence: config-server **origin only**, without `/api` (the service appends `/api/config`). See [Config-server URLs](#config-server-urls). |
 | `configServer.configName` | `CONFIG_BASEMAPS_NAME` | `basemaps` | `configName` of the Basemaps document in config-server. |
 | `configServer.schemaId` | `CONFIG_BASEMAPS_SCHEMA_ID` | `https://mapcolonies.com/common/basemaps/v1` | config-server `schemaId` for that document, defined in `@map-colonies/schemas` (see [Config-server schema](#config-server-schema)). |
 | `mapServer.url` | `MAP_SERVER_URL` | integration MapProxy (`''` in production/test) | Raster MapProxy base URL. `/wmts/1.0.0/WMTSCapabilities.xml` is appended unless already present; an existing query string is kept. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
@@ -205,12 +205,28 @@ Validated against `commonBoilerplateV3` from `@map-colonies/schemas`. Defaults a
 | `OPENTELEMETRY_LOGGING_ENABLED` / `OTLP_LOGGER_ENDPOINT_URL` | `false` / unset | OpenTelemetry log export. |
 | `TELEMETRY_TRACING_ENABLED` / `TELEMETRY_TRACING_URL` | `false` / unset | Tracing export. |
 | `CONFIG_OFFLINE_MODE` | `true` | Use local `config/` files only. Only the exact values `true` and `false` are accepted; any other value, including an empty one, fails startup. Set it to `false` (with `CONFIG_SERVER_URL`) to initialize from config-server instead. |
-| `CONFIG_SERVER_URL` | n/a | Config manager API base, **including `/api`** (e.g. `https://config.mapcolonies.net/api`); the package appends `/capabilities` and `/config/...`. Required when `CONFIG_OFFLINE_MODE=false`, unused otherwise. Distinct from `CONFIG_MANAGEMENT_URL` above, which is the Basemaps document's origin. |
+| `CONFIG_SERVER_URL` | n/a | Config manager API base, **including `/api`** (e.g. `https://config.mapcolonies.net/api`); the package appends `/capabilities` and `/config/...`. Required when `CONFIG_OFFLINE_MODE=false`, unused otherwise. Distinct from `CONFIG_MANAGEMENT_URL` above, see [Config-server URLs](#config-server-urls). |
 | `CONFIG_NAME`, `CONFIG_VERSION` | package name, `latest` | Which document `@map-colonies/config` fetches for itself in online mode. Distinct from the Basemaps document above. |
 
 Request body limit (`server.request.payload.limit`, `1mb`) and response compression are set in `config/default.json`. The Helm chart maps `env.requestPayloadLimit` and `env.responseCompressionEnabled` to `REQUEST_PAYLOAD_LIMIT` and `RESPONSE_COMPRESSION_ENABLED`.
 
 > Note: `@map-colonies/config` and the service settings are intentionally separate. The shared boilerplate schema has no extension point for domain settings, so those are read straight from the environment.
+
+### Config-server URLs
+
+BMM talks to config-server for two independent reasons, through two variables. The config-server serves both APIs
+under `/api`, but the two consumers build their paths differently, so only one of the variables carries `/api`:
+
+| Variable | Purpose | Consumer | Format | Example | Requests |
+| --- | --- | --- | --- | --- | --- |
+| `CONFIG_MANAGEMENT_URL` (`configServer.url`) | Basemap persistence (the `basemaps` document) | `HttpConfigServerClient` | Origin, **without** `/api` | `http://config-server` | `{url}/api/config` |
+| `CONFIG_SERVER_URL` | Application configuration, only when `CONFIG_OFFLINE_MODE=false` | `@map-colonies/config` | API base, **with** `/api` | `http://config-server/api` | `{url}/capabilities`, `{url}/config/{CONFIG_NAME}/{CONFIG_VERSION}` |
+
+Getting it wrong either way breaks the URL: `CONFIG_SERVER_URL` without `/api` reaches the config-server's HTML
+redirect instead of the API (`answered with a non-JSON body` at startup), and `CONFIG_MANAGEMENT_URL` with `/api`
+requests `/api/api/config`, which config-server answers with `404` - read as "no basemaps document yet", so `GET /basemaps`
+silently returns an empty list and writes fail with `502`. The Helm chart sets both from the single origin in
+`global.configManagment.url`.
 
 ### Configuration modes
 
@@ -235,9 +251,9 @@ because the package would coerce it to `false` and silently initialize online:
 The package reads the `CONFIG_*` variables once, when it is loaded, so they must be set before the process starts
 (shell, VS Code, container or Helm configmap) - not changed at runtime.
 
-Online mode additionally requires `CONFIG_SERVER_URL`. It is the config manager API base **including `/api`**;
-the Helm chart derives it from `global.configManagment.url` and appends `/api` only when it is not already
-there. Starting online without it fails immediately with
+Online mode additionally requires `CONFIG_SERVER_URL`, the config manager API base **including `/api`** (see
+[Config-server URLs](#config-server-urls)); the Helm chart renders it as `global.configManagment.url` + `/api`.
+Starting online without it fails immediately with
 `cannot initialize configuration - CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set`.
 
 ## API
@@ -568,7 +584,7 @@ npm run helm-uninstall
 
 | Value | Maps to | Notes |
 | --- | --- | --- |
-| `global.configManagment.url` | `CONFIG_MANAGEMENT_URL`, `CONFIG_SERVER_URL` (`<url>/api`) | Origin only, no `/api/config`; a trailing `/` and an `/api` that is already there are handled, so the rendered `CONFIG_SERVER_URL` never ends in `/api/api`. The key is spelled `configManagment` in the chart. |
+| `global.configManagment.url` | `CONFIG_MANAGEMENT_URL`, `CONFIG_SERVER_URL` (`<url>/api`) | Config-server **origin only**, without `/api`: used as-is for `CONFIG_MANAGEMENT_URL`, and with `/api` appended (a trailing `/` is trimmed) for `CONFIG_SERVER_URL`. The key is spelled `configManagment` in the chart. |
 | `env.accessToken.{attributeName,injectionType,tokenValue}` | `ACCESS_TOKEN_ATTRIBUTE_NAME`, `ACCESS_TOKEN_INJECTION_TYPE`, `ACCESS_TOKEN_TOKEN_VALUE` | Defined locally. |
 | `env.{configName,configVersion,configOfflineMode}` | `CONFIG_NAME`, `CONFIG_VERSION`, `CONFIG_OFFLINE_MODE` | `@map-colonies/config` bootstrap. `configOfflineMode` defaults to `true`; `--set env.configOfflineMode=false` (or the same key in a values file) renders `CONFIG_OFFLINE_MODE: "false"` and initializes from config-server, which then needs the `basemap-management` document to exist there. The template quotes the value as-is - no `default` function, which would swallow an explicit `false`. |
 | `env.{basemapsConfigName,basemapsConfigSchemaId}` | `CONFIG_BASEMAPS_NAME`, `CONFIG_BASEMAPS_SCHEMA_ID` | Basemaps document. |

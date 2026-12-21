@@ -69,19 +69,6 @@ describe('initConfig', () => {
       expect(configMock).not.toHaveBeenCalled();
       expect(process.env.CONFIG_OFFLINE_MODE).toBe('');
     });
-
-    it('should report the config package validation messages for an invalid value.', async () => {
-      process.env.CONFIG_OFFLINE_MODE = 'TRUE';
-      configMock.mockRejectedValue(
-        new ConfigError('optionValidationError', 'An error occurred while validating the given options', [
-          { message: "'offlineMode' property type must be boolean", path: '{base}.offlineMode', context: { errorType: 'type' } },
-        ])
-      );
-
-      await expect(initConfig()).rejects.toThrow(
-        /from the local configuration files - optionValidationError: .+\('offlineMode' property type must be boolean\)/
-      );
-    });
   });
 
   describe('CONFIG_SERVER_URL', () => {

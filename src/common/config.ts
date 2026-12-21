@@ -1,4 +1,4 @@
-import { config, ConfigError, type ConfigInstance } from '@map-colonies/config';
+import { ConfigError, type ConfigInstance, config } from '@map-colonies/config';
 import { commonBoilerplateV3, type commonBoilerplateV3Type } from '@map-colonies/schemas';
 
 type ConfigType = ConfigInstance<commonBoilerplateV3Type>;
@@ -10,11 +10,6 @@ const ERROR_BODY_PREVIEW_LENGTH = 200;
 let configInstance: ConfigType | undefined;
 
 function describeConfigErrorPayload(payload: unknown): string {
-  if (Array.isArray(payload)) {
-    const messages = payload.map((item) => (item as { message?: unknown }).message).filter((message) => typeof message === 'string');
-    return messages.length > 0 ? ` (${messages.join('; ')})` : '';
-  }
-
   if (typeof payload !== 'object' || payload === null) {
     return '';
   }
