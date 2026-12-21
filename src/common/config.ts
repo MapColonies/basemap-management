@@ -32,22 +32,22 @@ function describeInitError(error: unknown, configServerUrl: string | undefined):
 
   if (error instanceof SyntaxError) {
     return new Error(
-      `failed to initialize configuration - ${source} answered with a non-JSON body (${error.message}). ` +
-        `verify that ${CONFIG_SERVER_URL} is the config manager API base including /api (e.g. http://config-server/api) and that no other service is listening on that address`,
+      `Failed to initialize configuration - ${source} answered with a non-JSON body (${error.message}). ` +
+        `Verify that ${CONFIG_SERVER_URL} is the config manager API base including /api (e.g. http://config-server/api) and that no other service is listening on that address`,
       { cause: error }
     );
   }
 
   if (error instanceof ConfigError) {
     return new Error(
-      `failed to initialize configuration from ${source} - ${error.name}: ${error.message}${describeConfigErrorPayload(error.payload)}`,
+      `Failed to initialize configuration from ${source} - ${error.name}: ${error.message}${describeConfigErrorPayload(error.payload)}`,
       {
         cause: error,
       }
     );
   }
 
-  return new Error(`failed to initialize configuration from ${source} - ${String(error)}`, { cause: error });
+  return new Error(`Failed to initialize configuration from ${source} - ${String(error)}`, { cause: error });
 }
 
 /**
@@ -57,7 +57,7 @@ function describeInitError(error: unknown, configServerUrl: string | undefined):
  * Offline is the default (`offlineMode: true`), so the configuration is built from the local config files and the
  * environment and no document has to be registered in config-server for it. As in `ts-server-boilerplate`,
  * `@map-colonies/config` lets `CONFIG_OFFLINE_MODE` override the option and validates it. This is
- * unrelated to `BASEMAP_FALLBACK_MODE`, which alone decides where basemaps are persisted, and to the
+ * unrelated to `FALLBACK_MODE`, which alone decides where basemaps are persisted, and to the
  * config-server, raster catalog and map server clients, which keep calling their configured services.
  *
  * Remote initialization stays available by setting `CONFIG_OFFLINE_MODE=false` together with `CONFIG_SERVER_URL`.
@@ -67,7 +67,7 @@ async function initConfig(): Promise<void> {
   const offlineModeValue = process.env[CONFIG_OFFLINE_MODE];
 
   if (offlineModeValue === '') {
-    throw new Error(`Invalid ${CONFIG_OFFLINE_MODE} value "". Expected "true", "false", or unset (defaults to local config files).`);
+    throw new Error(`Invalid ${CONFIG_OFFLINE_MODE} value "". Expected "true", "false", or unset (defaults to local config files)`);
   }
 
   const isOnlineMode = offlineModeValue === 'false';
@@ -76,7 +76,7 @@ async function initConfig(): Promise<void> {
   if (isOnlineMode && !configServerUrl) {
     throw new Error(
       `Cannot initialize configuration: ${CONFIG_OFFLINE_MODE} is "false" but ${CONFIG_SERVER_URL} is not set. ` +
-        `Provide a config server URL or set ${CONFIG_OFFLINE_MODE} = true to use local config files.`
+        `Provide a config server URL or set ${CONFIG_OFFLINE_MODE} = true to use local config files`
     );
   }
 
@@ -89,7 +89,7 @@ async function initConfig(): Promise<void> {
 
 function getConfig(): ConfigType {
   if (!configInstance) {
-    throw new Error('config not initialized');
+    throw new Error('Config not initialized');
   }
   return configInstance;
 }

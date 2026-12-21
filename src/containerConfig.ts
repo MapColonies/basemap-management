@@ -38,12 +38,12 @@ const registerExternalValues = async (options?: RegisterOptions): Promise<Depend
   let dataSourceDependencies: InjectionObject<unknown>[] = [{ token: CONFIG_SERVER_CLIENT, provider: { useClass: HttpConfigServerClient } }];
   if (basemapManagementEnv.fallbackMode) {
     logger.warn({
-      msg: 'BASEMAP_FALLBACK_MODE=true - FALLBACK MODE: basemap persistence is a local file, not config-server. Raster Catalog (PyCSW) records and MapProxy capabilities are still fetched from the configured services. Requires exactly one replica.',
+      msg: 'FALLBACK_MODE=true - FALLBACK MODE: basemap persistence is a local file, not config-server. Raster Catalog (PyCSW) records and MapProxy capabilities are still fetched from the configured services. Requires exactly one replica.',
       storagePath: basemapManagementEnv.fallback.storagePath,
     });
     const fileConfigServerClient = new FileConfigServerClient(
       basemapManagementEnv.fallback.storagePath,
-      basemapManagementEnv.baseMaps.basemaps,
+      basemapManagementEnv.fallback.basemaps,
       logger
     );
     dataSourceDependencies = [{ token: CONFIG_SERVER_CLIENT, provider: { useValue: fileConfigServerClient } }];

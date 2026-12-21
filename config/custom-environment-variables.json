@@ -19,10 +19,10 @@
     "maxSizeBytes": "UPLOAD_MAX_SIZE_BYTES"
   },
   "fallback": {
-    "storagePath": "BASEMAP_FALLBACK_STORAGE_PATH"
-  },
-  "baseMaps": {
-    "__name": "BASE_MAPS",
-    "__format": "json"
+    "storagePath": "FALLBACK_STORAGE_PATH",
+    "basemaps": {
+      "__name": "BASE_MAPS",
+      "__format": "json"
+    }
   }
 }

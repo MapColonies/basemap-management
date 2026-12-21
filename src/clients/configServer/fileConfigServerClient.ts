@@ -24,7 +24,7 @@ function isPersistedFileState(value: unknown): value is IPersistedFileState {
 function assertDirectoryWritable(dir: string): void {
   if (!existsSync(dir)) {
     throw new Error(
-      `basemap fallback storage directory "${dir}" does not exist - mount a writable, persistent volume there before enabling BASEMAP_FALLBACK_MODE`
+      `basemap fallback storage directory "${dir}" does not exist - mount a writable, persistent volume there before enabling FALLBACK_MODE`
     );
   }
   const probe = join(dir, `.write-test-${randomUUID()}`);
@@ -86,7 +86,7 @@ export class FileConfigServerClient implements IConfigServerClient {
     if (existsSync(filePath)) {
       this.state = readStateFromDisk(filePath);
       this.logger.info({
-        msg: 'basemap fallback storage: loaded existing persisted file, BASE_MAPS is ignored',
+        msg: 'basemap fallback storage: loaded existing persisted file, fallback.basemaps is ignored',
         filePath,
         version: this.state.version,
         basemapCount: this.state.basemaps.length,
@@ -95,7 +95,7 @@ export class FileConfigServerClient implements IConfigServerClient {
       this.state = { version: 1, basemaps: structuredClone([...seedBasemaps]) };
       writeStateAtomically(filePath, this.state);
       this.logger.info({
-        msg: 'basemap fallback storage: no persisted file found, initialized from BASE_MAPS',
+        msg: 'basemap fallback storage: no persisted file found, initialized from fallback.basemaps',
         filePath,
         basemapCount: this.state.basemaps.length,
       });

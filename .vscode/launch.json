@@ -54,8 +54,8 @@
         "LOG_PRETTY_PRINT_ENABLED": "true",
         "TELEMETRY_TRACING_ENABLED": "false",
         "TELEMETRY_METRICS_ENABLED": "false",
-        "BASEMAP_FALLBACK_MODE": "true",
-        "BASEMAP_FALLBACK_STORAGE_PATH": "${workspaceFolder}/config/local-fallback-basemaps.json"
+        "FALLBACK_MODE": "true",
+        "FALLBACK_STORAGE_PATH": "${workspaceFolder}/config/local-fallback-basemaps.json"
       }
     }
   ]

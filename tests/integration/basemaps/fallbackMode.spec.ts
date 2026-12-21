@@ -43,7 +43,7 @@ const WMTS_CAPABILITIES_PATH = '/wmts/1.0.0/WMTSCapabilities.xml';
 const RECORD_ID = 'catalog-record-id';
 const WMTS_LAYER_ID = `${FIXTURE_CATALOG_PRODUCT.productId}-${FIXTURE_CATALOG_PRODUCT.productType}`;
 const TOKEN = 'fallback-mode-test-token';
-const FIXTURE_BASE_MAPS = JSON.stringify({ basemaps: FALLBACK_BASEMAPS });
+const FIXTURE_BASE_MAPS = JSON.stringify(FALLBACK_BASEMAPS);
 
 function cswResponseXml(requestBody: string): string {
   const matches = requestBody.includes(FIXTURE_CATALOG_PRODUCT.productId) && requestBody.includes(FIXTURE_CATALOG_PRODUCT.productType);
@@ -112,8 +112,8 @@ interface BuildAppOptions {
 }
 
 async function buildApp(options: BuildAppOptions = {}): Promise<[Application, DependencyContainer]> {
-  setOrDeleteEnv('BASEMAP_FALLBACK_MODE', options.fallbackMode);
-  setOrDeleteEnv('BASEMAP_FALLBACK_STORAGE_PATH', options.storagePath);
+  setOrDeleteEnv('FALLBACK_MODE', options.fallbackMode);
+  setOrDeleteEnv('FALLBACK_STORAGE_PATH', options.storagePath);
   setOrDeleteEnv('BASE_MAPS', options.baseMaps);
   await initConfig();
   return getApp({
@@ -133,11 +133,11 @@ function restoreEnv(name: string, value: string | undefined): void {
   }
 }
 
-describe('BASEMAP_FALLBACK_MODE', () => {
+describe('FALLBACK_MODE', () => {
   const originalValues = Object.fromEntries(
     [
-      'BASEMAP_FALLBACK_MODE',
-      'BASEMAP_FALLBACK_STORAGE_PATH',
+      'FALLBACK_MODE',
+      'FALLBACK_STORAGE_PATH',
       'BASE_MAPS',
       'MAP_SERVER_URL',
       'RASTER_CATALOG_URL',
@@ -185,7 +185,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
   });
 
   describe('normal mode', () => {
-    it.each([undefined, 'false'])('registers the real HTTP data-source clients when BASEMAP_FALLBACK_MODE=%s', async (value) => {
+    it.each([undefined, 'false'])('registers the real HTTP data-source clients when FALLBACK_MODE=%s', async (value) => {
       const [, container] = await buildApp({ fallbackMode: value });
 
       expect(container.resolve(CONFIG_SERVER_CLIENT)).toBeInstanceOf(HttpConfigServerClient);
@@ -194,7 +194,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
     });
 
     it('refuses to start on a malformed value instead of silently picking a mode', async () => {
-      await expect(buildApp({ fallbackMode: 'yes' })).rejects.toThrow(/invalid BASEMAP_FALLBACK_MODE/);
+      await expect(buildApp({ fallbackMode: 'yes' })).rejects.toThrow(/invalid FALLBACK_MODE/);
     });
 
     it('never consumes BASE_MAPS as its data source, even when set', async () => {
@@ -228,7 +228,7 @@ describe('BASEMAP_FALLBACK_MODE', () => {
 
     it('initializes an empty persisted collection when BASE_MAPS is an empty document, without reinitializing on the next start', async () => {
       const storagePath = path.join(tempDir, 'basemaps.json');
-      await buildApp({ fallbackMode: 'true', storagePath, baseMaps: JSON.stringify({ basemaps: [] }) });
+      await buildApp({ fallbackMode: 'true', storagePath, baseMaps: JSON.stringify([]) });
 
       const [, container] = await buildApp({ fallbackMode: 'true', storagePath, baseMaps: FIXTURE_BASE_MAPS });
       const client = container.resolve<FileConfigServerClient>(CONFIG_SERVER_CLIENT);

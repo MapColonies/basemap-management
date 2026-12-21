@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ConfigType } from './config';
 
-const BASEMAP_FALLBACK_MODE = 'BASEMAP_FALLBACK_MODE';
+const FALLBACK_MODE = 'FALLBACK_MODE';
 const INJECTION_TYPES = ['header', 'queryparam'];
 
 const basemapManagementConfigSchema = z.object({
@@ -30,8 +30,6 @@ const basemapManagementConfigSchema = z.object({
   }),
   fallback: z.object({
     storagePath: z.string().min(1),
-  }),
-  baseMaps: z.object({
     basemaps: z.array(z.unknown()),
   }),
 });
@@ -60,7 +58,7 @@ function getBasemapManagementEnv(config: Pick<ConfigType, 'getAll'>): IBasemapMa
   }
   return {
     ...result.data,
-    fallbackMode: parseStrictBoolean(BASEMAP_FALLBACK_MODE, process.env[BASEMAP_FALLBACK_MODE]),
+    fallbackMode: parseStrictBoolean(FALLBACK_MODE, process.env[FALLBACK_MODE]),
   };
 }
 

@@ -104,7 +104,7 @@ Online initialization needs the `basemap-management` document to exist in that c
 | --- | --- |
 | `npm run start:dev` | Build and run with source maps. Offline config by default; `CONFIG_OFFLINE_MODE=false` + `CONFIG_SERVER_URL` switch it to online |
 | `npm start` | Build and run. Same two variables |
-| `npm run start:fallback` | Build and run in [fallback mode](#running-fallback-mode-locally), persisting basemaps to `config/local-fallback-basemaps.json`. Sets `BASEMAP_FALLBACK_MODE` only, so the config mode is still yours to choose |
+| `npm run start:fallback` | Build and run in [fallback mode](#running-fallback-mode-locally), persisting basemaps to `config/local-fallback-basemaps.json`. Sets `FALLBACK_MODE` only, so the config mode is still yours to choose |
 | `npm run reset:fallback` | Delete that local fallback file, so the next fallback start reinitializes from `BASE_MAPS`. Stop the service first |
 | `npm run build` | Clean, regenerate `openapi3.yaml` and the OpenAPI types, compile to `dist/`, copy assets |
 | `npm run generate:openapi` | Regenerate `openapi3.yaml` from the Zod schemas ([OpenAPI contract](#openapi-contract)). Run after any schema or route-documentation change. |
@@ -149,9 +149,9 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `accessToken.tokenValue` | `ACCESS_TOKEN_TOKEN_VALUE` | `''` | MapProxy token. Empty = unauthenticated requests. Never commit it; it is redacted from MapProxy and PyCSW client logs and errors. |
 | `rasterCatalog.url` | `RASTER_CATALOG_URL` | integration PyCSW (`''` in production/test) | Raster PyCSW base URL. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
 | `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `2097152` (2 MiB) | Max import package size, enforced by the multipart parser on `POST /basemaps/import/validate`. This service is the only one that enforces it. |
-| - | `BASEMAP_FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
-| `fallback.storagePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | `/data/basemaps/basemaps.json` | Where [fallback mode](#fallback-mode) persists its local JSON file. Unused in regular mode. |
-| `baseMaps.basemaps` | `BASE_MAPS` (JSON, `{ "basemaps": [...] }`) | `[]` in `default.json` (and in `production.json`/`test.json`); the 15 sample basemaps live in the git-ignored `config/local-development.json` | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
+| - | `FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
+| `fallback.storagePath` | `FALLBACK_STORAGE_PATH` | `/data/basemaps/basemaps.json` | Where [fallback mode](#fallback-mode) persists its local JSON file. Unused in regular mode. |
+| `fallback.basemaps` | `BASE_MAPS` (JSON array, `[...]`) | `[]` in `default.json` (and in `production.json`/`test.json`); the 15 sample basemaps live in the git-ignored `config/local-development.json` | Seeds [fallback mode](#fallback-mode)'s storage file the first time it starts. Ignored once that file exists, and never read in regular mode. |
 
 Example git-ignored `config/local-development.json`:
 
@@ -160,11 +160,11 @@ Example git-ignored `config/local-development.json`:
   "rasterCatalog": { "url": "https://<pycsw-route>/api/raster/v1", "exposureType": "ROUTE" },
   "mapServer": { "url": "https://<mapproxy-route>/api/raster/v1", "exposureType": "ROUTE" },
   "accessToken": { "attributeName": "token", "injectionType": "queryParam", "tokenValue": "<YOUR_MAPPROXY_TOKEN>" },
-  "baseMaps": { "basemaps": [] }
+  "fallback": { "basemaps": [] }
 }
 ```
 
-The sample basemap collection used by `npm run start:fallback` lives in that same file, under `baseMaps.basemaps`, and only there: `config/default.json` ships `[]`, so no deployed environment (which runs with `NODE_ENV=production`) can be seeded with sample data by accident. node-config loads `local-development.json` whenever `NODE_ENV` is unset, because its deployment name then defaults to `development`. The file is git-ignored, so a fresh clone has no sample basemaps: copy them from a colleague or generate them with [`migrateBasemaps.js`](#basemap-migration-utility). The tests that assert on that collection skip themselves when it is absent.
+The sample basemap collection used by `npm run start:fallback` lives in that same file, under `fallback.basemaps`, and only there: `config/default.json` ships `[]`, so no deployed environment (which runs with `NODE_ENV=production`) can be seeded with sample data by accident. node-config loads `local-development.json` whenever `NODE_ENV` is unset, because its deployment name then defaults to `development`. The file is git-ignored, so a fresh clone has no sample basemaps: copy them from a colleague or generate them with [`migrateBasemaps.js`](#basemap-migration-utility). The tests that assert on that collection skip themselves when it is absent.
 
 The multipart parser limit is `UPLOAD_MAX_SIZE_BYTES` (import is the only multipart route). The import ZIP reader separately caps the archive at 10 entries and 10 MiB uncompressed.
 
@@ -230,11 +230,11 @@ silently returns an empty list and writes fail with `502`. The Helm chart sets b
 
 ### Configuration modes
 
-`CONFIG_OFFLINE_MODE` and `BASEMAP_FALLBACK_MODE` answer two different questions and are fully independent -
+`CONFIG_OFFLINE_MODE` and `FALLBACK_MODE` answer two different questions and are fully independent -
 neither one switches the other, and neither flips automatically when the other's backend is unreachable. All
 four combinations are supported:
 
-| `CONFIG_OFFLINE_MODE` | `BASEMAP_FALLBACK_MODE` | Application configuration | Basemap persistence |
+| `CONFIG_OFFLINE_MODE` | `FALLBACK_MODE` | Application configuration | Basemap persistence |
 | --- | --- | --- | --- |
 | `true` (default) | `false` (default) | Local `config/` files + environment | config-server (`CONFIG_MANAGEMENT_URL`) |
 | `true` | `true` | Local `config/` files + environment | Local file ([fallback mode](#fallback-mode)) |
@@ -246,7 +246,7 @@ How `CONFIG_OFFLINE_MODE` is resolved, in [src/common/config.ts](src/common/conf
 itself (only `true` and `false`; anything else fails with `optionValidationError`). This is the same pattern as
 `ts-server-boilerplate`. The service never writes to `process.env`; it only rejects an **empty** value up front,
 because the package would coerce it to `false` and silently initialize online:
-`invalid CONFIG_OFFLINE_MODE environment value ""`.
+`Invalid CONFIG_OFFLINE_MODE value ""`.
 
 The package reads the `CONFIG_*` variables once, when it is loaded, so they must be set before the process starts
 (shell, VS Code, container or Helm configmap) - not changed at runtime.
@@ -254,7 +254,7 @@ The package reads the `CONFIG_*` variables once, when it is loaded, so they must
 Online mode additionally requires `CONFIG_SERVER_URL`, the config manager API base **including `/api`** (see
 [Config-server URLs](#config-server-urls)); the Helm chart renders it as `global.configManagment.url` + `/api`.
 Starting online without it fails immediately with
-`cannot initialize configuration - CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set`.
+`Cannot initialize configuration: CONFIG_OFFLINE_MODE is "false" but CONFIG_SERVER_URL is not set`.
 
 ## API
 
@@ -436,7 +436,7 @@ This service owns the schema: `npm run generate:config-server-schema` (`scripts/
 
 `scripts/migrateBasemaps.js` converts basemaps from the old `{ "maps": [...] }` format into the `{ "basemaps": PersistedBasemap[] }` document stored in config-server. It is a standalone tool, not part of the service: the service never loads it and the Helm chart doesn't reference it. Every BMM image carries a prebuilt copy for distribution, see [From a running BMM pod](#from-a-running-bmm-pod).
 
-Its output is also exactly the document [fallback mode](#fallback-mode)'s `BASE_MAPS` expects - the same migrated file can seed either config-server or fallback storage, see [Enabling it in a deployment](#enabling-it-in-a-deployment).
+Its output is a `{ "basemaps": [...] }` document: that is exactly what config-server stores, and its `basemaps` array is what [fallback mode](#fallback-mode)'s `BASE_MAPS` (`fallback.basemaps`) expects, so the same migrated file can seed either, see [Enabling it in a deployment](#enabling-it-in-a-deployment).
 
 Inside this repository (dependencies installed) run it directly: `npm run migrate:basemaps -- --input <old.json> --output <migrated.json>`. For machines without this repository, npm or internet access, build the standalone bundle.
 
@@ -594,10 +594,10 @@ npm run helm-uninstall
 | `env.{requestPayloadLimit,responseCompressionEnabled}` | `REQUEST_PAYLOAD_LIMIT`, `RESPONSE_COMPRESSION_ENABLED` | Rendered only when `global.configManagment.enabled` is false. |
 | `env.{logLevel,logPrettyPrintEnabled}` | `LOG_LEVEL`, `LOG_PRETTY_PRINT_ENABLED` | Rendered by `helm-common`. |
 | `env.{opentelemetryLoggingEnabled,otlpLoggerEndpointUrl}` | `OPENTELEMETRY_LOGGING_ENABLED`, `OTLP_LOGGER_ENDPOINT_URL` | |
-| `env.basemapFallbackMode` | `BASEMAP_FALLBACK_MODE` | Disabled by default. See [Fallback mode](#fallback-mode) before enabling - it is what mounts the shared NFS claim, and it requires exactly one replica. |
-| `env.basemapFallbackStoragePath` | `BASEMAP_FALLBACK_STORAGE_PATH` | Must fall under `persistence.mountPath` so it survives a pod restart. |
-| `env.baseMaps` | `BASE_MAPS` (rendered with `toJson`) | Seeds fallback storage on its first start. `[]` by default - populate from `scripts/migrateBasemaps.js`'s output before enabling fallback mode. |
-| `persistence.{existingClaim,subPath,mountPath}` | - | Where fallback mode's storage file lives: the shared `internal-pvc-nfs` claim, under the BMM-only directory `/basemaps` at the volume root, mounted at `/data/basemaps`. This chart never creates, modifies or deletes a PVC - it only references one that already exists in the namespace. Unused in regular mode; `persistence.enabled` is derived from `env.basemapFallbackMode` in `helm/templates/deployment.yaml` and is not an operator knob. |
+| `env.fallbackMode` | `FALLBACK_MODE` | Disabled by default. See [Fallback mode](#fallback-mode) before enabling - it is what mounts the shared NFS claim, and it requires exactly one replica. |
+| `env.fallbackStoragePath` | `FALLBACK_STORAGE_PATH` | Must fall under `persistence.mountPath` so it survives a pod restart. |
+| `env.fallbackBasemaps` | `BASE_MAPS` (rendered with `toJson`) | Seeds fallback storage on its first start. `[]` by default - populate from `scripts/migrateBasemaps.js`'s output before enabling fallback mode. |
+| `persistence.{existingClaim,subPath,mountPath}` | - | Where fallback mode's storage file lives: the shared `internal-pvc-nfs` claim, under the BMM-only directory `/basemaps` at the volume root, mounted at `/data/basemaps`. This chart never creates, modifies or deletes a PVC - it only references one that already exists in the namespace. Unused in regular mode; `persistence.enabled` is derived from `env.fallbackMode` in `helm/templates/deployment.yaml` and is not an operator knob. |
 
 Chart defaults: 1 replica, container port 8080, service port 80, OpenShift route enabled, ingress disabled (`/basemap-management` path if enabled), liveness/readiness probes on, 100m CPU / 128Mi memory. The placeholder `<CONFIG_MANAGEMENT_URL>` in `global.yaml` must be replaced with the config-server origin, without `/api`.
 
@@ -609,29 +609,29 @@ Deployment considerations:
 
 ## Fallback mode
 
-`BASEMAP_FALLBACK_MODE=true` lets the service run basemap persistence with no config-server - an operational escape hatch for when config-server is broken or unreachable in a deployed environment (e.g. a newly-stood-up isolated network) and redeploying a new image is too slow. Unlike the in-memory mock mode it replaced, **it is deployment-grade: changes survive a restart, a pod replacement, or a Helm upgrade**, because they are persisted to a JSON file on a mounted volume instead of memory.
+`FALLBACK_MODE=true` lets the service run basemap persistence with no config-server - an operational escape hatch for when config-server is broken or unreachable in a deployed environment (e.g. a newly-stood-up isolated network) and redeploying a new image is too slow. Unlike the in-memory mock mode it replaced, **it is deployment-grade: changes survive a restart, a pod replacement, or a Helm upgrade**, because they are persisted to a JSON file on a mounted volume instead of memory.
 
 It replaces **only basemap persistence**, exactly like the mock mode it replaced: Raster Catalog records and MapProxy capabilities are fetched from the real services, and everything else is the real pipeline (basemap manager, write validation, role policy, `CatalogResourceResolver`, import/export) - so a consumer (e.g. `catalog-web-app-bff`) cannot tell the modes apart.
 
 | Data source | Regular mode | Fallback mode |
 | --- | --- | --- |
-| Basemap persistence | `HttpConfigServerClient` | `FileConfigServerClient`, a local JSON file at `BASEMAP_FALLBACK_STORAGE_PATH` |
+| Basemap persistence | `HttpConfigServerClient` | `FileConfigServerClient`, a local JSON file at `FALLBACK_STORAGE_PATH` |
 | Raster Catalog | `HttpRasterCatalogClient` | **Real service** - the same `HttpRasterCatalogClient`, using `rasterCatalog.url` |
 | MapProxy capabilities | `HttpMapServerCapabilitiesClient` | **Real service** - the same `HttpMapServerCapabilitiesClient`, using `mapServer.url` |
 
-`CONFIG_OFFLINE_MODE` is unrelated and independent - it only decides where *boilerplate* settings come from (see [Configuration](#configuration)). If config-server is completely unreachable (both the basemaps document and the boilerplate settings), set both `BASEMAP_FALLBACK_MODE=true` and `CONFIG_OFFLINE_MODE=true`.
+`CONFIG_OFFLINE_MODE` is unrelated and independent - it only decides where *boilerplate* settings come from (see [Configuration](#configuration)). If config-server is completely unreachable (both the basemaps document and the boilerplate settings), set both `FALLBACK_MODE=true` and `CONFIG_OFFLINE_MODE=true`.
 
 ### Initialization and restart semantics
 
-- **No persisted file yet** (first start with fallback mode enabled): the service parses `BASE_MAPS` (a JSON `{ "basemaps": [...] }` document, the same persisted-basemap format config-server stores) and writes it to `BASEMAP_FALLBACK_STORAGE_PATH` as the initial state. An empty `{ "basemaps": [] }` is valid initial data, not an error.
+- **No persisted file yet** (first start with fallback mode enabled): the service parses `BASE_MAPS` (`fallback.basemaps`: a JSON array of persisted basemaps, the same entry format config-server stores) and writes it to `FALLBACK_STORAGE_PATH` as the initial state (`{ "version": 1, "basemaps": [...] }`). An empty `[]` is valid initial data, not an error.
 - **A persisted file already exists**: it is loaded and `BASE_MAPS` is ignored entirely - a later change to `BASE_MAPS`, or leaving it set across restarts, never resets or overwrites existing data. This is the only precedence rule; there is no merge.
-- **Invalid `BASE_MAPS`** (not valid JSON, or not a `{ "basemaps": [...] }` object): startup fails explicitly with the offending detail, the same as any other invalid configuration (see [Configuration](#configuration)) - nothing is silently defaulted.
+- **Invalid `BASE_MAPS`** (not valid JSON, or not an array): startup fails explicitly with the offending detail, the same as any other invalid configuration (see [Configuration](#configuration)) - nothing is silently defaulted.
 - **A corrupted persisted file** (not valid JSON, or the wrong shape): startup fails explicitly naming the file; it is never silently discarded or reinitialized from `BASE_MAPS`.
 - **Missing or unwritable storage directory**: startup fails explicitly naming the directory, instead of silently falling back to in-memory or ephemeral storage - this is deliberate: if the persistent volume isn't actually mounted, the service must not start and quietly "work" on storage that disappears on the next restart.
 - Every write is atomic (write a temp file, then rename it into place in the same directory), so a crash or power loss mid-write leaves either the previous valid file or the new one, never a half-written one. A write is only acknowledged to the caller after the file is durably renamed. The temp file is created in the same directory on the same NFS share, so the rename stays a single-filesystem rename - atomic on NFSv4 too - and its name carries a UUID, so concurrent writers can never pick the same temp path.
 - Optimistic concurrency works exactly as with config-server: each write is tagged with the version it read, and a stale write is rejected (`502`, `UpstreamServiceError`) instead of silently overwritten.
 
-**Resetting fallback storage** is manual and explicit - there is no automatic or destructive reset. Nothing in the chart deletes it either: turning `basemapFallbackMode` off, turning it back on, redeploying, or a `helm upgrade` all leave the file untouched, because the chart never owns the claim. To reset, stop the pod, delete or rename `/basemaps/basemaps.json` on the share, and start it again; it reinitializes from the current `BASE_MAPS`.
+**Resetting fallback storage** is manual and explicit - there is no automatic or destructive reset. Nothing in the chart deletes it either: turning `fallbackMode` off, turning it back on, redeploying, or a `helm upgrade` all leave the file untouched, because the chart never owns the claim. To reset, stop the pod, delete or rename `/basemaps/basemaps.json` on the share, and start it again; it reinitializes from the current `BASE_MAPS`.
 
 ### Where fallback storage lives
 
@@ -654,17 +654,17 @@ directory - BMM cannot read or write any other service's files on the shared vol
 nothing it does there can collide with them. The directory itself is created by the kubelet
 on first mount if it isn't there yet.
 
-The mount is tied to `env.basemapFallbackMode`: `persistence.enabled` is derived from it in
+The mount is tied to `env.fallbackMode`: `persistence.enabled` is derived from it in
 `helm/templates/deployment.yaml`, so regular mode renders with no PVC volume and no extra
 `volumeMount` at all, and the two can never drift apart.
 
 ### Enabling it in a deployment
 
-1. Prepare `BASE_MAPS` - see [Basemap migration utility](#basemap-migration-utility): run `migrateBasemaps.js` against the environment's legacy or current basemap data to get a `{ "basemaps": [...] }` document, the exact same one config-server would store.
-2. Set `env.baseMaps` (the migrated document) in that environment's Helm values; this leaves regular mode running - `env.basemapFallbackMode` stays `false` until you are ready to switch. No storage preparation is needed, because the shared claim already exists.
-3. When needed, set `env.basemapFallbackMode: true` and upgrade. **This requires exactly one replica and `persistence.existingClaim` set** - the chart refuses to render otherwise (see [Persistence and concurrency](#persistence-and-concurrency)). No new image or chart version is needed for this switch; it is a values-only change.
+1. Prepare `BASE_MAPS` - see [Basemap migration utility](#basemap-migration-utility): run `migrateBasemaps.js` against the environment's legacy or current basemap data to get a `{ "basemaps": [...] }` document (the exact same one config-server would store); `BASE_MAPS` takes its `basemaps` array.
+2. Set `env.fallbackBasemaps` (the `basemaps` array of the migrated document) in that environment's Helm values; this leaves regular mode running - `env.fallbackMode` stays `false` until you are ready to switch. No storage preparation is needed, because the shared claim already exists.
+3. When needed, set `env.fallbackMode: true` and upgrade. **This requires exactly one replica and `persistence.existingClaim` set** - the chart refuses to render otherwise (see [Persistence and concurrency](#persistence-and-concurrency)). No new image or chart version is needed for this switch; it is a values-only change.
 
-Because the storage is the already-provisioned shared claim, the only thing an operator does *at the moment of the config-server incident* is flip `basemapFallbackMode` to `true` and upgrade - no new preparation at that point.
+Because the storage is the already-provisioned shared claim, the only thing an operator does *at the moment of the config-server incident* is flip `fallbackMode` to `true` and upgrade - no new preparation at that point.
 
 **Operational prerequisites**
 
@@ -678,13 +678,13 @@ Because the storage is the already-provisioned shared claim, the only thing an o
 
 ### Switching back to regular mode, and recovering fallback data
 
-Switching `basemapFallbackMode` back to `false` only changes where the service looks for data; it does **not** touch the fallback storage file, and it does **not** automatically write anything back to config-server - the two stores may have diverged (writes made in fallback mode are not in config-server yet), and an automatic sync in either direction could silently discard real changes.
+Switching `fallbackMode` back to `false` only changes where the service looks for data; it does **not** touch the fallback storage file, and it does **not** automatically write anything back to config-server - the two stores may have diverged (writes made in fallback mode are not in config-server yet), and an automatic sync in either direction could silently discard real changes.
 
 To carry changes made during fallback mode over to config-server once it is available again:
 
 1. Fetch the fallback storage file - `/data/basemaps/basemaps.json` in the pod, `/basemaps/basemaps.json` on the shared NFS share (e.g. `kubectl cp` while the pod is still running, or straight off the share) - it is the plain JSON `{ "version": ..., "basemaps": [...] }` written by `FileConfigServerClient`; the `basemaps` array is already a `{ "basemaps": [...] }` persisted-basemap document, no conversion needed.
 2. Write that `{ "basemaps": [...] }` document to config-server directly (the same shape `migrateBasemaps.js` produces and `HttpConfigServerClient` posts), or re-`POST` the individual basemaps through the normal `/basemaps` API if you'd rather review them one at a time.
-3. Only then set `basemapFallbackMode: false` and upgrade.
+3. Only then set `fallbackMode: false` and upgrade.
 
 If you don't need to keep the fallback-mode changes (e.g. it was only ever serving the pre-populated `BASE_MAPS` data), skip straight to step 3.
 
@@ -694,13 +694,13 @@ If you don't need to keep the fallback-mode changes (e.g. it was only ever servi
 npm run start:fallback
 ```
 
-It persists to `config/local-fallback-basemaps.json` - git-ignored (`config/local*.json`) and outside `dist/`, so `npm run build`, which cleans `dist/`, cannot wipe it. The VS Code launch configuration **Server (fallback mode)** ([.vscode/launch.json](.vscode/launch.json)) points at that same file, so a terminal run and a debug session share one store and data survives switching between them. An existing file always wins over `BASE_MAPS`; delete it to reinitialize from `baseMaps.basemaps` in `config/local-development.json`:
+It persists to `config/local-fallback-basemaps.json` - git-ignored (`config/local*.json`) and outside `dist/`, so `npm run build`, which cleans `dist/`, cannot wipe it. The VS Code launch configuration **Server (fallback mode)** ([.vscode/launch.json](.vscode/launch.json)) points at that same file, so a terminal run and a debug session share one store and data survives switching between them. An existing file always wins over `BASE_MAPS`; delete it to reinitialize from `fallback.basemaps` in `config/local-development.json`:
 
 ```bash
 npm run reset:fallback
 ```
 
-**Stop the running service first.** The reset discards every locally persisted basemap change - everything created, edited or deleted through the API since the file was written - and it cannot be undone. A service still running keeps its state in memory and writes it back on the next change, so resetting underneath it either resurrects the old data or leaves the two out of step. The script only ever touches `config/local-fallback-basemaps.json`; deployed fallback storage (`BASEMAP_FALLBACK_STORAGE_PATH`, `/data/basemaps/basemaps.json` under Helm) is a different path and is never involved. It exits successfully when the file is already gone.
+**Stop the running service first.** The reset discards every locally persisted basemap change - everything created, edited or deleted through the API since the file was written - and it cannot be undone. A service still running keeps its state in memory and writes it back on the next change, so resetting underneath it either resurrects the old data or leaves the two out of step. The script only ever touches `config/local-fallback-basemaps.json`; deployed fallback storage (`FALLBACK_STORAGE_PATH`, `/data/basemaps/basemaps.json` under Helm) is a different path and is never involved. It exits successfully when the file is already gone.
 
 ## Development notes
 

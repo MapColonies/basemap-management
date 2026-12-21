@@ -11,8 +11,7 @@ const TEST_ENV: IBasemapManagementEnv = {
   accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '' },
   uploadLimits: { maxSizeBytes: 1 },
   fallbackMode: false,
-  fallback: { storagePath: '/tmp/basemaps.json' },
-  baseMaps: { basemaps: [] },
+  fallback: { storagePath: '/tmp/basemaps.json', basemaps: [] },
 };
 
 describe('HttpConfigServerClient', () => {

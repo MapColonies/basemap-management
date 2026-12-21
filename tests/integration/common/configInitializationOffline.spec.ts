@@ -28,13 +28,13 @@ describe('offline configuration initialization', () => {
   beforeEach(() => {
     requestedPaths = [];
     delete process.env.CONFIG_OFFLINE_MODE;
-    delete process.env.BASEMAP_FALLBACK_MODE;
+    delete process.env.FALLBACK_MODE;
   });
 
   afterAll(async () => {
     delete process.env.CONFIG_OFFLINE_MODE;
     delete process.env.CONFIG_SERVER_URL;
-    delete process.env.BASEMAP_FALLBACK_MODE;
+    delete process.env.FALLBACK_MODE;
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   });
 
@@ -48,17 +48,17 @@ describe('offline configuration initialization', () => {
   it('should fail explicitly on an empty CONFIG_OFFLINE_MODE instead of silently going online.', async () => {
     process.env.CONFIG_OFFLINE_MODE = '';
 
-    await expect(initConfig()).rejects.toThrow(/invalid CONFIG_OFFLINE_MODE environment value ""/);
+    await expect(initConfig()).rejects.toThrow(/Invalid CONFIG_OFFLINE_MODE value ""/);
     expect(requestedPaths).toStrictEqual([]);
   });
 
-  it.each(['true', 'false'])('should stay local by default regardless of BASEMAP_FALLBACK_MODE=%s.', async (fallbackMode) => {
-    process.env.BASEMAP_FALLBACK_MODE = fallbackMode;
+  it.each(['true', 'false'])('should stay local by default regardless of FALLBACK_MODE=%s.', async (fallbackMode) => {
+    process.env.FALLBACK_MODE = fallbackMode;
 
     await initConfig();
 
     expect(getConfig().get('telemetry.logger.level')).toBe(LOCAL_LOG_LEVEL);
     expect(requestedPaths).toStrictEqual([]);
-    expect(process.env.BASEMAP_FALLBACK_MODE).toBe(fallbackMode);
+    expect(process.env.FALLBACK_MODE).toBe(fallbackMode);
   });
 });

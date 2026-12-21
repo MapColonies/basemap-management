@@ -9,7 +9,7 @@ vi.mock(import('@map-colonies/config'), async (importOriginal) => {
   return { ...actual, config: configMock };
 });
 
-const ENV_KEYS = ['CONFIG_SERVER_URL', 'CONFIG_OFFLINE_MODE', 'BASEMAP_FALLBACK_MODE'] as const;
+const ENV_KEYS = ['CONFIG_SERVER_URL', 'CONFIG_OFFLINE_MODE', 'FALLBACK_MODE'] as const;
 const CONFIG_SERVER_URL = 'https://config-manager.example.com/api';
 
 function lastOfflineMode(): unknown {
@@ -65,7 +65,7 @@ describe('initConfig', () => {
       process.env.CONFIG_OFFLINE_MODE = '';
       process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
 
-      await expect(initConfig()).rejects.toThrow(/invalid CONFIG_OFFLINE_MODE environment value ""/);
+      await expect(initConfig()).rejects.toThrow(/Invalid CONFIG_OFFLINE_MODE value ""/);
       expect(configMock).not.toHaveBeenCalled();
       expect(process.env.CONFIG_OFFLINE_MODE).toBe('');
     });
@@ -75,7 +75,7 @@ describe('initConfig', () => {
     it('should fail with an actionable message when offline mode is disabled and no config server url is set.', async () => {
       process.env.CONFIG_OFFLINE_MODE = 'false';
 
-      await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set/);
+      await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is "false" but CONFIG_SERVER_URL is not set/);
       expect(configMock).not.toHaveBeenCalled();
     });
 
@@ -83,7 +83,7 @@ describe('initConfig', () => {
       process.env.CONFIG_OFFLINE_MODE = 'false';
       process.env.CONFIG_SERVER_URL = '  ';
 
-      await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set/);
+      await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is "false" but CONFIG_SERVER_URL is not set/);
       expect(process.env.CONFIG_SERVER_URL).toBe('  ');
     });
 
@@ -114,7 +114,7 @@ describe('initConfig', () => {
     });
   });
 
-  describe('independence from BASEMAP_FALLBACK_MODE', () => {
+  describe('independence from FALLBACK_MODE', () => {
     it.each([
       { offlineMode: undefined, fallbackMode: 'true' },
       { offlineMode: undefined, fallbackMode: 'false' },
@@ -123,19 +123,19 @@ describe('initConfig', () => {
       { offlineMode: 'false', fallbackMode: 'true' },
       { offlineMode: 'false', fallbackMode: 'false' },
     ])(
-      'should initialize identically for CONFIG_OFFLINE_MODE=$offlineMode and BASEMAP_FALLBACK_MODE=$fallbackMode.',
+      'should initialize identically for CONFIG_OFFLINE_MODE=$offlineMode and FALLBACK_MODE=$fallbackMode.',
       async ({ offlineMode, fallbackMode }) => {
         if (offlineMode !== undefined) {
           process.env.CONFIG_OFFLINE_MODE = offlineMode;
         }
-        process.env.BASEMAP_FALLBACK_MODE = fallbackMode;
+        process.env.FALLBACK_MODE = fallbackMode;
         process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
 
         await expect(initConfig()).resolves.toBeUndefined();
 
         expect(lastOfflineMode()).toBe(true);
         expect(process.env.CONFIG_OFFLINE_MODE).toBe(offlineMode);
-        expect(process.env.BASEMAP_FALLBACK_MODE).toBe(fallbackMode);
+        expect(process.env.FALLBACK_MODE).toBe(fallbackMode);
       }
     );
   });

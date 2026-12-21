@@ -70,13 +70,13 @@ describe('online configuration initialization', () => {
   beforeEach(() => {
     requestedPaths = [];
     documentRegistered = true;
-    delete process.env.BASEMAP_FALLBACK_MODE;
+    delete process.env.FALLBACK_MODE;
   });
 
   afterAll(async () => {
     delete process.env.CONFIG_OFFLINE_MODE;
     delete process.env.CONFIG_SERVER_URL;
-    delete process.env.BASEMAP_FALLBACK_MODE;
+    delete process.env.FALLBACK_MODE;
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   });
 
@@ -104,13 +104,13 @@ describe('online configuration initialization', () => {
     );
   });
 
-  it.each(['true', 'false'])('should stay online regardless of BASEMAP_FALLBACK_MODE=%s.', async (fallbackMode) => {
-    process.env.BASEMAP_FALLBACK_MODE = fallbackMode;
+  it.each(['true', 'false'])('should stay online regardless of FALLBACK_MODE=%s.', async (fallbackMode) => {
+    process.env.FALLBACK_MODE = fallbackMode;
 
     await initConfig();
 
     expect(getConfig().get('telemetry.logger.level')).toBe(REMOTE_LOG_LEVEL);
     expect(requestedPaths).toContain(`${API_PREFIX}/config/${CONFIG_NAME}/latest`);
-    expect(process.env.BASEMAP_FALLBACK_MODE).toBe(fallbackMode);
+    expect(process.env.FALLBACK_MODE).toBe(fallbackMode);
   });
 });
