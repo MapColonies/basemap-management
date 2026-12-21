@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.5](https://github.com/MapColonies/basemap-management/compare/v1.2.4...v1.2.5) (2026-12-21)
+
+
+### Bug Fixes
+
+* config server url ([#100](https://github.com/MapColonies/basemap-management/issues/100)) ([c78e0ad](https://github.com/MapColonies/basemap-management/commit/c78e0ad0653cd5372de986b8917b9aafa0aa7971))
+
 ## [1.2.4](https://github.com/MapColonies/basemap-management/compare/v1.2.3...v1.2.4) (2026-12-21)
 
 
