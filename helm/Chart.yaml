@@ -2,8 +2,8 @@ apiVersion: v2
 name: basemap-management
 description: A Helm chart for basemap-management service
 type: application
-version: 1.2.5
-appVersion: 1.2.5
+version: 1.2.6
+appVersion: 1.2.6
 dependencies:
   - name: helm-common
     version: 1.0.3
