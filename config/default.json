@@ -53,9 +53,5 @@
   },
   "uploadLimits": {
     "maxSizeBytes": 2097152
-  },
-  "fallback": {
-    "storagePath": "/data/basemaps/basemaps.json",
-    "basemaps": []
   }
 }
