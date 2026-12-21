@@ -28,7 +28,7 @@ function fakeLogger(): Logger {
 }
 
 describe('splitPersistedBasemaps', () => {
-  it('keeps every entry valid, in order', () => {
+  it('should keep every entry valid, in order', () => {
     const raw = [validEntry('a'), validEntry('b')];
 
     const { valid, invalidRaw, invalidIds } = splitPersistedBasemaps(raw, fakeLogger());
@@ -38,7 +38,7 @@ describe('splitPersistedBasemaps', () => {
     expect(invalidIds.size).toBe(0);
   });
 
-  it('drops an entry with a structurally invalid field from `valid`, keeps it in `invalidRaw`, and logs its id', () => {
+  it('should drop an entry with a structurally invalid field from `valid`, keep it in `invalidRaw`, and log its id', () => {
     const bad = { ...validEntry('bad-id'), name: 123 };
     const raw = [validEntry('good'), bad];
     const logger = fakeLogger();
@@ -49,7 +49,9 @@ describe('splitPersistedBasemaps', () => {
     expect(invalidRaw).toEqual([bad]);
     expect(invalidIds.has('bad-id')).toBe(true);
     expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'skipping invalid persisted basemap entry', basemapId: 'bad-id' }));
+
     const [[loggedArg]] = vi.mocked(logger.warn).mock.calls as [[{ issues: unknown[] }]];
+
     expect(Array.isArray(loggedArg.issues)).toBe(true);
   });
 
@@ -77,7 +79,7 @@ describe('splitPersistedBasemaps', () => {
     expect(valid).toHaveLength(2);
   });
 
-  it('still logs a resolvable index placeholder when even the id cannot be read', () => {
+  it('should still log a resolvable index placeholder when even the id cannot be read', () => {
     const bad = { not: 'a basemap at all' };
     const logger = fakeLogger();
 
@@ -89,7 +91,7 @@ describe('splitPersistedBasemaps', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: '<unresolvable, array index 0>' }));
   });
 
-  it('drops a legacy persisted entry with a null/missing uniqueness (productId/productType are now required) instead of crashing', () => {
+  it('should drop a legacy persisted entry with a null/missing uniqueness (productId/productType are now required) instead of crashing', () => {
     const legacy = validEntry('legacy');
     legacy.layers = [
       {
@@ -111,7 +113,7 @@ describe('splitPersistedBasemaps', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'skipping invalid persisted basemap entry', basemapId: 'legacy' }));
   });
 
-  it('preserves multiple invalid entries independently, each logged once', () => {
+  it('should preserve multiple invalid entries independently, each logged once', () => {
     const badOne = { id: 'bad-one' };
     const badTwo = { id: 'bad-two' };
     const logger = fakeLogger();

@@ -37,7 +37,7 @@ function buildPortable(overrides: Partial<PortableBasemap> = {}): PortableBasema
 }
 
 describe('basemap package write/read round-trip', () => {
-  it('writes a package and reads back the same portable basemap and thumbnail', async () => {
+  it('should write a package and read back the same portable basemap and thumbnail', async () => {
     const portable = buildPortable();
     const pngBuffer = buildImageBuffer();
 
@@ -51,7 +51,7 @@ describe('basemap package write/read round-trip', () => {
     expect(parsed.thumbnail).not.toHaveProperty('height');
   });
 
-  it('round-trips a WebP thumbnail, taking its format from the packed file name', async () => {
+  it('should round-trip a WebP thumbnail, taking its format from the packed file name', async () => {
     const portable = buildPortable({ thumbnail: { file: 'thumbnail.webp' } });
     const webpBuffer = buildImageBuffer();
 
@@ -61,11 +61,11 @@ describe('basemap package write/read round-trip', () => {
     expect(parsed.thumbnail).toEqual({ mimeType: 'image/webp', buffer: webpBuffer });
   });
 
-  it('rejects an archive that is not a valid ZIP', async () => {
+  it('should reject an archive that is not a valid ZIP', async () => {
     await expect(readBasemapPackage(Buffer.from('not a zip'))).rejects.toThrow(/not a valid ZIP/);
   });
 
-  it('rejects an archive missing basemap.json', async () => {
+  it('should reject an archive missing basemap.json', async () => {
     const zip = new jsZip();
     zip.file('thumbnail.png', buildImageBuffer());
     const buffer = await zip.generateAsync({ type: 'nodebuffer' });
@@ -73,7 +73,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/missing basemap\.json/);
   });
 
-  it('rejects a nested-directory entry name (not a bare file name)', async () => {
+  it('should reject a nested-directory entry name (not a bare file name)', async () => {
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify(buildPortable()));
     zip.file('nested/evil.txt', 'nope');
@@ -82,21 +82,19 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/unsafe entry path/);
   });
 
-  it.each([
-    ['a larger square thumbnail', 256, 256],
-    ['a non-square (wide) thumbnail', 512, 128],
-    ['a non-square (tall) thumbnail', 128, 512],
-    ['a single-pixel thumbnail', 1, 1],
-  ])('accepts %s - thumbnails are no longer restricted to a fixed pixel size', async (_label, width, height) => {
-    const portable = buildPortable();
-    const thumbnail = buildImageBuffer();
+  it.each(['a larger square thumbnail', 'a non-square (wide) thumbnail', 'a non-square (tall) thumbnail', 'a single-pixel thumbnail'])(
+    'should accept %s - thumbnails are no longer restricted to a fixed pixel size',
+    async () => {
+      const portable = buildPortable();
+      const thumbnail = buildImageBuffer();
 
-    const parsed = await readBasemapPackage(await writeBasemapPackage(portable, thumbnail));
+      const parsed = await readBasemapPackage(await writeBasemapPackage(portable, thumbnail));
 
-    expect(parsed.thumbnail).toEqual({ mimeType: 'image/png', buffer: thumbnail });
-  });
+      expect(parsed.thumbnail).toEqual({ mimeType: 'image/png', buffer: thumbnail });
+    }
+  );
 
-  it('imports a package written before the manifest dropped thumbnail width/height, ignoring the obsolete metadata', async () => {
+  it('should import a package written before the manifest dropped thumbnail width/height, ignoring the obsolete metadata', async () => {
     const legacyManifest = { ...buildPortable(), thumbnail: { file: 'thumbnail.png', width: 128, height: 128 } };
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify(legacyManifest));
@@ -109,7 +107,7 @@ describe('basemap package write/read round-trip', () => {
     expect(parsed.thumbnail).toEqual({ mimeType: 'image/png', buffer: buildImageBuffer() });
   });
 
-  it('rejects malformed JSON in basemap.json', async () => {
+  it('should reject malformed JSON in basemap.json', async () => {
     const zip = new jsZip();
     zip.file('basemap.json', '{ not valid json');
     zip.file('thumbnail.png', buildImageBuffer());
@@ -118,7 +116,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/not valid JSON/);
   });
 
-  it('rejects an archive with too many entries', async () => {
+  it('should reject an archive with too many entries', async () => {
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify(buildPortable()));
     zip.file('thumbnail.png', buildImageBuffer());
@@ -131,7 +129,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/too many entries/);
   });
 
-  it('rejects an archive missing the thumbnail file referenced by basemap.json', async () => {
+  it('should reject an archive missing the thumbnail file referenced by basemap.json', async () => {
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify(buildPortable()));
     const buffer = await zip.generateAsync({ type: 'nodebuffer' });
@@ -139,7 +137,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/missing the thumbnail file/);
   });
 
-  it('rejects an archive whose total uncompressed size exceeds the safety limit', async () => {
+  it('should reject an archive whose total uncompressed size exceeds the safety limit', async () => {
     const zip = new jsZip();
     const portable = buildPortable();
     zip.file('basemap.json', JSON.stringify(portable));
@@ -155,7 +153,7 @@ describe('basemap package write/read round-trip', () => {
     ['a name with no extension', 'thumbnail'],
     ['an extension that is not an image one', 'thumbnail.html'],
     ['an extension mime-db does not know', 'thumbnail.madeup'],
-  ])('rejects a package whose basemap.json names the thumbnail %s', async (_label, file) => {
+  ])('should reject a package whose basemap.json names the thumbnail %s', async (_label, file) => {
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify(buildPortable({ thumbnail: { file } })));
     zip.file(file, buildImageBuffer());
@@ -169,7 +167,7 @@ describe('basemap package write/read round-trip', () => {
     ['GIF', 'thumbnail.gif', 'image/gif'],
     ['AVIF', 'thumbnail.avif', 'image/avif'],
     ['BMP', 'thumbnail.bmp', 'image/bmp'],
-  ])('reads back a %s thumbnail, taking its media type from the packed file name', async (_label, file, expectedMimeType) => {
+  ])('should read back a %s thumbnail, taking its media type from the packed file name', async (_label, file, expectedMimeType) => {
     const portable = buildPortable({ thumbnail: { file } });
     const thumbnail = buildImageBuffer();
 
@@ -178,7 +176,7 @@ describe('basemap package write/read round-trip', () => {
     expect(parsed.thumbnail).toEqual({ mimeType: expectedMimeType, buffer: thumbnail });
   });
 
-  it('rejects a layer missing id/order', async () => {
+  it('should reject a layer missing id/order', async () => {
     const portable = buildPortable();
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify({ ...portable, layers: [{ opacity: 1, source: portable.layers[0]?.source }] }));
@@ -199,7 +197,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(expected) as unknown });
   });
 
-  it('rejects an EXTERNAL layer with an unrecognized protocol', async () => {
+  it('should reject an EXTERNAL layer with an unrecognized protocol', async () => {
     const portable = buildPortable();
     const badLayer = {
       id: 'l1',
@@ -228,7 +226,7 @@ describe('basemap package write/read round-trip', () => {
       /domain/,
     ],
     ['a CATALOG_RESOURCE missing uniqueness', { type: 'CATALOG_RESOURCE', domain: 'RASTER' }, /uniqueness/],
-  ])('rejects a layer whose source is %s', async (_label, source, expectedError) => {
+  ])('should reject a layer whose source is %s', async (_label, source, expectedError) => {
     const portable = buildPortable();
     const zip = new jsZip();
     zip.file('basemap.json', JSON.stringify({ ...portable, layers: [{ id: 'l1', order: 0, opacity: 1, source }] }));
@@ -242,7 +240,7 @@ describe('basemap package write/read round-trip', () => {
     ['no productId', { productType: 'Orthophoto' }],
     ['a null productId', { productId: null, productType: 'Orthophoto' }],
     ['an empty uniqueness', {}],
-  ])('rejects a CATALOG_RESOURCE layer with %s (productId/productType are now required)', async (_label, uniqueness) => {
+  ])('should reject a CATALOG_RESOURCE layer with %s (productId/productType are now required)', async (_label, uniqueness) => {
     const portable = buildPortable();
     const zip = new jsZip();
     zip.file(
@@ -258,7 +256,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/productId\/productType are required strings/);
   });
 
-  it('accepts a CATALOG_RESOURCE layer with a full uniqueness', async () => {
+  it('should accept a CATALOG_RESOURCE layer with a full uniqueness', async () => {
     const portable = buildPortable();
     const uniqueness = { productId: 'p', productType: 'Orthophoto' };
     const zip = new jsZip();
@@ -275,7 +273,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).resolves.toMatchObject({ portable: { layers: [{ source: { uniqueness } }] } });
   });
 
-  it('rejects a CATALOG_RESOURCE layer whose uniqueness values have the wrong JSON type', async () => {
+  it('should reject a CATALOG_RESOURCE layer whose uniqueness values have the wrong JSON type', async () => {
     const portable = buildPortable();
     const zip = new jsZip();
     zip.file(
@@ -291,7 +289,7 @@ describe('basemap package write/read round-trip', () => {
     await expect(readBasemapPackage(buffer)).rejects.toThrow(/productId\/productType are required strings/);
   });
 
-  it('rejects a layer with an unrecognized source.type', async () => {
+  it('should reject a layer with an unrecognized source.type', async () => {
     const portable = buildPortable();
     const badLayer = { id: 'l1', order: 0, opacity: 1, source: { type: 'SOMETHING_ELSE' } };
     const zip = new jsZip();

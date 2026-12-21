@@ -9,7 +9,7 @@ vi.mock(import('@map-colonies/config'), async (importOriginal) => {
   return { ...actual, config: configMock };
 });
 
-const ENV_KEYS = ['CONFIG_SERVER_URL', 'CONFIG_OFFLINE_MODE'] as const;
+const ENV_KEYS = ['CONFIG_SERVER_URL', 'CONFIG_OFFLINE_MODE', 'FALLBACK_MODE'] as const;
 const CONFIG_SERVER_URL = 'https://config-manager.example.com/api';
 
 function lastOfflineMode(): unknown {
@@ -39,53 +39,104 @@ describe('initConfig', () => {
     }
   });
 
-  it('should initialize from the local configuration files in offline mode.', async () => {
-    process.env.CONFIG_OFFLINE_MODE = 'true';
+  describe('CONFIG_OFFLINE_MODE', () => {
+    it.each([undefined, 'true', 'false'])(
+      'should always pass offlineMode: true and leave CONFIG_OFFLINE_MODE=%s to the config package.',
+      async (value) => {
+        if (value !== undefined) {
+          process.env.CONFIG_OFFLINE_MODE = value;
+        }
+        process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
 
-    await expect(initConfig()).resolves.toBeUndefined();
-    expect(configMock).toHaveBeenCalledTimes(1);
-  });
+        await expect(initConfig()).resolves.toBeUndefined();
 
-  it('should not require a config server url when offline mode is requested by the caller.', async () => {
-    await initConfig(true);
-
-    expect(lastOfflineMode()).toBe(true);
-  });
-
-  it('should fail with an actionable message when offline mode is disabled and no config server url is set.', async () => {
-    await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is disabled but CONFIG_SERVER_URL is not set/);
-    expect(configMock).not.toHaveBeenCalled();
-  });
-
-  it('should initialize remotely when offline mode is disabled and a config server url is set.', async () => {
-    process.env.CONFIG_OFFLINE_MODE = 'false';
-    process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
-
-    await expect(initConfig()).resolves.toBeUndefined();
-    expect(configMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('should explain a non-JSON answer from the config server instead of leaking the json parsing error.', async () => {
-    process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
-    configMock.mockRejectedValue(new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`));
-
-    await expect(initConfig()).rejects.toThrow(
-      new RegExp(`the config server at "${CONFIG_SERVER_URL}" answered with a non-JSON body.+points at the config manager API`, 'su')
-    );
-  });
-
-  it('should report the response details of a failed config server request.', async () => {
-    process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
-    configMock.mockRejectedValue(
-      new ConfigError('httpResponseError', 'Config with given name and version was not found', {
-        statusCode: 404,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
-        body: '{"message":"Config not found"}',
-      })
+        expect(lastOfflineMode()).toBe(true);
+        expect(process.env.CONFIG_OFFLINE_MODE).toBe(value);
+      }
     );
 
-    await expect(initConfig()).rejects.toThrow(
-      /httpResponseError: Config with given name and version was not found \(status=404, contentType=application\/json; charset=utf-8, body=\{"message":"Config not found"\}\)/
+    it('should not require a config server url when the variable is unset.', async () => {
+      await expect(initConfig()).resolves.toBeUndefined();
+
+      expect(lastOfflineMode()).toBe(true);
+    });
+
+    it('should reject an empty value instead of letting the config package coerce it to false (online).', async () => {
+      process.env.CONFIG_OFFLINE_MODE = '';
+      process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
+
+      await expect(initConfig()).rejects.toThrow(/Invalid CONFIG_OFFLINE_MODE value ""/);
+      expect(configMock).not.toHaveBeenCalled();
+      expect(process.env.CONFIG_OFFLINE_MODE).toBe('');
+    });
+  });
+
+  describe('CONFIG_SERVER_URL', () => {
+    it('should fail with an actionable message when offline mode is disabled and no config server url is set.', async () => {
+      process.env.CONFIG_OFFLINE_MODE = 'false';
+
+      await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is "false" but CONFIG_SERVER_URL is not set/);
+      expect(configMock).not.toHaveBeenCalled();
+    });
+
+    it('should treat a blank config server url as unset without modifying it.', async () => {
+      process.env.CONFIG_OFFLINE_MODE = 'false';
+      process.env.CONFIG_SERVER_URL = '  ';
+
+      await expect(initConfig()).rejects.toThrow(/CONFIG_OFFLINE_MODE is "false" but CONFIG_SERVER_URL is not set/);
+      expect(process.env.CONFIG_SERVER_URL).toBe('  ');
+    });
+
+    it('should explain a non-JSON answer from the config server instead of leaking the json parsing error.', async () => {
+      process.env.CONFIG_OFFLINE_MODE = 'false';
+      process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
+      configMock.mockRejectedValue(new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`));
+
+      await expect(initConfig()).rejects.toThrow(
+        new RegExp(`the config server at "${CONFIG_SERVER_URL}" answered with a non-JSON body.+is the config manager API base including /api`, 'su')
+      );
+    });
+
+    it('should report the response details of a failed config server request.', async () => {
+      process.env.CONFIG_OFFLINE_MODE = 'false';
+      process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
+      configMock.mockRejectedValue(
+        new ConfigError('httpResponseError', 'Config with given name and version was not found', {
+          statusCode: 404,
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+          body: '{"message":"Config not found"}',
+        })
+      );
+
+      await expect(initConfig()).rejects.toThrow(
+        /httpResponseError: Config with given name and version was not found \(status=404, contentType=application\/json; charset=utf-8, body=\{"message":"Config not found"\}\)/
+      );
+    });
+  });
+
+  describe('independence from FALLBACK_MODE', () => {
+    it.each([
+      { offlineMode: undefined, fallbackMode: 'true' },
+      { offlineMode: undefined, fallbackMode: 'false' },
+      { offlineMode: 'true', fallbackMode: 'true' },
+      { offlineMode: 'true', fallbackMode: 'false' },
+      { offlineMode: 'false', fallbackMode: 'true' },
+      { offlineMode: 'false', fallbackMode: 'false' },
+    ])(
+      'should initialize identically for CONFIG_OFFLINE_MODE=$offlineMode and FALLBACK_MODE=$fallbackMode.',
+      async ({ offlineMode, fallbackMode }) => {
+        if (offlineMode !== undefined) {
+          process.env.CONFIG_OFFLINE_MODE = offlineMode;
+        }
+        process.env.FALLBACK_MODE = fallbackMode;
+        process.env.CONFIG_SERVER_URL = CONFIG_SERVER_URL;
+
+        await expect(initConfig()).resolves.toBeUndefined();
+
+        expect(lastOfflineMode()).toBe(true);
+        expect(process.env.CONFIG_OFFLINE_MODE).toBe(offlineMode);
+        expect(process.env.FALLBACK_MODE).toBe(fallbackMode);
+      }
     );
   });
 });

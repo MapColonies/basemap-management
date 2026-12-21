@@ -25,32 +25,33 @@ describe('FileConfigServerClient', () => {
   }
 
   describe('initialization', () => {
-    it('initializes the storage file from the seed when none exists yet', async () => {
+    it('should initialize the storage file from the seed when none exists yet', async () => {
       const seed = [{ id: 'basemap-1' }];
       const client = await newClient(seed);
 
       expect(existsSync(storagePath)).toBe(true);
-      expect(await client.getLatest()).toEqual({ document: { basemaps: seed }, version: 1 });
+      await expect(client.getLatest()).resolves.toEqual({ document: { basemaps: seed }, version: 1 });
 
       const onDisk = JSON.parse(readFileSync(storagePath, 'utf8')) as unknown;
+
       expect(onDisk).toEqual({ version: 1, basemaps: seed });
     });
 
-    it('initializes an empty collection as valid persisted data when the seed is empty', async () => {
+    it('should initialize an empty collection as valid persisted data when the seed is empty', async () => {
       const client = await newClient([]);
 
-      expect(await client.getLatest()).toEqual({ document: { basemaps: [] }, version: 1 });
+      await expect(client.getLatest()).resolves.toEqual({ document: { basemaps: [] }, version: 1 });
     });
 
-    it('loads an existing persisted file instead of reseeding from the seed value', async () => {
+    it('should load an existing persisted file instead of reseeding from the seed value', async () => {
       await newClient([{ id: 'from-seed' }]);
 
       const client = await newClient([{ id: 'ignored-because-file-already-exists' }]);
 
-      expect(await client.getLatest()).toEqual({ document: { basemaps: [{ id: 'from-seed' }] }, version: 1 });
+      await expect(client.getLatest()).resolves.toEqual({ document: { basemaps: [{ id: 'from-seed' }] }, version: 1 });
     });
 
-    it('does not mutate the on-disk file just by loading it', async () => {
+    it('should not mutate the on-disk file just by loading it', async () => {
       await newClient([{ id: 'from-seed' }]);
       const before = readFileSync(storagePath, 'utf8');
 
@@ -59,27 +60,29 @@ describe('FileConfigServerClient', () => {
       expect(readFileSync(storagePath, 'utf8')).toBe(before);
     });
 
-    it('fails with a clear error when the persisted file is not valid JSON', async () => {
+    it('should fail with a clear error when the persisted file is not valid JSON', async () => {
       writeFileSync(storagePath, '{ not valid json');
 
       await expect(newClient([])).rejects.toThrow(/is corrupted \(invalid JSON\)/);
     });
 
-    it('fails with a clear error when the persisted file has the wrong shape', async () => {
+    it('should fail with a clear error when the persisted file has the wrong shape', async () => {
       writeFileSync(storagePath, JSON.stringify({ basemaps: 'not-an-array' }));
+
       await expect(newClient([])).rejects.toThrow(/is corrupted/);
 
       writeFileSync(storagePath, JSON.stringify([{ id: 'a-bare-array-is-not-the-expected-shape' }]));
+
       await expect(newClient([])).rejects.toThrow(/is corrupted/);
     });
 
-    it('fails with a clear error when the storage directory does not exist', async () => {
+    it('should fail with a clear error when the storage directory does not exist', async () => {
       storagePath = path.join(tempDir, 'missing-subdir', 'basemaps.json');
 
       await expect(newClient([])).rejects.toThrow(/does not exist/);
     });
 
-    it.skipIf(isRoot)('fails with a clear error when the storage directory is not writable', async () => {
+    it.skipIf(isRoot)('should fail with a clear error when the storage directory is not writable', async () => {
       chmodSync(tempDir, 0o500);
       try {
         await expect(newClient([])).rejects.toThrow(/is not writable/);
@@ -90,7 +93,7 @@ describe('FileConfigServerClient', () => {
   });
 
   describe('getLatest', () => {
-    it('returns independent clones, not references to the internal state', async () => {
+    it('should return independent clones, not references to the internal state', async () => {
       const client = await newClient([{ id: 'a' }]);
 
       const first = await client.getLatest();
@@ -101,29 +104,30 @@ describe('FileConfigServerClient', () => {
   });
 
   describe('save', () => {
-    it('persists the new document atomically and increments the version', async () => {
+    it('should persist the new document atomically and increment the version', async () => {
       const client = await newClient([]);
 
       const result = await client.save({ basemaps: [{ id: 'new' }] }, 1);
 
       expect(result).toEqual({ version: 2 });
-      expect(await client.getLatest()).toEqual({ document: { basemaps: [{ id: 'new' }] }, version: 2 });
+      await expect(client.getLatest()).resolves.toEqual({ document: { basemaps: [{ id: 'new' }] }, version: 2 });
 
       const onDisk = JSON.parse(readFileSync(storagePath, 'utf8')) as unknown;
+
       expect(onDisk).toEqual({ version: 2, basemaps: [{ id: 'new' }] });
     });
 
-    it('rejects a stale base version without changing the persisted state', async () => {
+    it('should reject a stale base version without changing the persisted state', async () => {
       const client = await newClient([{ id: 'a' }]);
       const before = readFileSync(storagePath, 'utf8');
 
       await expect(client.save({ basemaps: [{ id: 'b' }] }, 999)).rejects.toThrow(/stale write/);
 
-      expect(await client.getLatest()).toEqual({ document: { basemaps: [{ id: 'a' }] }, version: 1 });
+      await expect(client.getLatest()).resolves.toEqual({ document: { basemaps: [{ id: 'a' }] }, version: 1 });
       expect(readFileSync(storagePath, 'utf8')).toBe(before);
     });
 
-    it.skipIf(isRoot)('does not leave a corrupted or partial file behind when a write fails', async () => {
+    it.skipIf(isRoot)('should not leave a corrupted or partial file behind when a write fails', async () => {
       const client = await newClient([{ id: 'a' }]);
       const before = readFileSync(storagePath, 'utf8');
 
@@ -136,10 +140,10 @@ describe('FileConfigServerClient', () => {
       }
 
       expect(readFileSync(storagePath, 'utf8')).toBe(before);
-      expect(await client.getLatest()).toEqual({ document: { basemaps: [{ id: 'a' }] }, version: 1 });
+      await expect(client.getLatest()).resolves.toEqual({ document: { basemaps: [{ id: 'a' }] }, version: 1 });
     });
 
-    it('serializes sequential writes correctly (version keeps incrementing by exactly one)', async () => {
+    it('should serialize sequential writes correctly (version keeps incrementing by exactly one)', async () => {
       const client = await newClient([]);
 
       let version: number | undefined = (await client.getLatest()).version;

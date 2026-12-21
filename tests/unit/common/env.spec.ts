@@ -17,8 +17,8 @@ const ENV_KEYS = [
   'ACCESS_TOKEN_INJECTION_TYPE',
   'ACCESS_TOKEN_TOKEN_VALUE',
   'UPLOAD_MAX_SIZE_BYTES',
-  'BASEMAP_FALLBACK_MODE',
-  'BASEMAP_FALLBACK_STORAGE_PATH',
+  'FALLBACK_MODE',
+  'FALLBACK_STORAGE_PATH',
   'BASE_MAPS',
 ] as const;
 
@@ -29,8 +29,7 @@ function validConfig(): Record<string, unknown> {
     mapServer: { url: 'http://mapproxy', exposureType: 'ROUTE' },
     accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: SECRET },
     uploadLimits: { maxSizeBytes: 456 },
-    fallback: { storagePath: '/data/basemaps/basemaps.json' },
-    baseMaps: { basemaps: [] },
+    fallback: { storagePath: '/data/basemaps/basemaps.json', basemaps: [] },
   };
 }
 
@@ -59,11 +58,11 @@ describe('getBasemapManagementEnv', () => {
   });
 
   describe('validation', () => {
-    it('returns the validated config values', () => {
+    it('should return the validated config values', () => {
       expect(fromConfig(validConfig())).toEqual({ ...validConfig(), fallbackMode: false });
     });
 
-    it('coerces a numeric size-limit string (env vars are strings)', () => {
+    it('should coerce a numeric size-limit string (env vars are strings)', () => {
       const config = { ...validConfig(), uploadLimits: { maxSizeBytes: '789' } };
 
       expect(fromConfig(config).uploadLimits.maxSizeBytes).toBe(789);
@@ -78,9 +77,10 @@ describe('getBasemapManagementEnv', () => {
         /accessToken\.injectionType: must be "header" or "queryParam"/,
       ],
       ['a missing mapServer section', { mapServer: undefined }, /mapServer: Required/],
-      ['a missing fallback section', { fallback: undefined }, /fallback: Required/],
-      ['a non-array baseMaps.basemaps', { baseMaps: { basemaps: 'nope' } }, /baseMaps\.basemaps/],
-    ])('fails with a clear error for %s, without echoing the token', (_case, override, expectedMessage) => {
+      ['a fallback section without storagePath', { fallback: { basemaps: [] } }, /fallback\.storagePath: Required/],
+      ['a fallback section without basemaps', { fallback: { storagePath: '/data/basemaps/basemaps.json' } }, /fallback\.basemaps: Required/],
+      ['a non-array fallback.basemaps', { fallback: { storagePath: '/data/basemaps/basemaps.json', basemaps: 'nope' } }, /fallback\.basemaps/],
+    ])('should fail with a clear error for %s, without echoing the token', (_case, override, expectedMessage) => {
       const error = (() => {
         try {
           fromConfig({ ...validConfig(), ...override });
@@ -113,14 +113,12 @@ describe('getBasemapManagementEnv', () => {
       rmSync(configDir, { recursive: true, force: true });
     });
 
-    it('reads values from the config files', async () => {
+    it('should read values from the config files', async () => {
       const defaults = JSON.parse(readFileSync(path.join(configDir, 'default.json'), 'utf8')) as {
         configServer: unknown;
         uploadLimits: { maxSizeBytes: number };
-        baseMaps: { basemaps: unknown[] };
-        fallback: { storagePath: string };
       };
-      await initConfig(true);
+      await initConfig();
 
       const env = getBasemapManagementEnv(getConfig());
 
@@ -128,11 +126,10 @@ describe('getBasemapManagementEnv', () => {
       expect(env.accessToken).toEqual({ attributeName: 'token', injectionType: 'queryParam', tokenValue: SECRET });
       expect(env.configServer).toEqual(defaults.configServer);
       expect(env.uploadLimits.maxSizeBytes).toBe(defaults.uploadLimits.maxSizeBytes);
-      expect(env.baseMaps).toEqual({ basemaps: [] });
-      expect(env.fallback).toEqual(defaults.fallback);
+      expect(env.fallback).toBeUndefined();
     });
 
-    it('lets environment variables override the config files', async () => {
+    it('should let environment variables override the config files', async () => {
       process.env.CONFIG_MANAGEMENT_URL = 'http://config-server';
       process.env.CONFIG_BASEMAPS_NAME = 'basemaps-test';
       process.env.CONFIG_BASEMAPS_SCHEMA_ID = 'https://example.com/schema';
@@ -142,9 +139,9 @@ describe('getBasemapManagementEnv', () => {
       process.env.ACCESS_TOKEN_INJECTION_TYPE = 'header';
       process.env.ACCESS_TOKEN_TOKEN_VALUE = 'token-from-env';
       process.env.UPLOAD_MAX_SIZE_BYTES = '456';
-      process.env.BASEMAP_FALLBACK_STORAGE_PATH = '/var/basemaps/custom.json';
-      process.env.BASE_MAPS = JSON.stringify({ basemaps: [{ id: 'from-env' }] });
-      await initConfig(true);
+      process.env.FALLBACK_STORAGE_PATH = '/var/basemaps/custom.json';
+      process.env.BASE_MAPS = JSON.stringify([{ id: 'from-env' }]);
+      await initConfig();
 
       expect(getBasemapManagementEnv(getConfig())).toEqual({
         configServer: { url: 'http://config-server', configName: 'basemaps-test', schemaId: 'https://example.com/schema' },
@@ -152,54 +149,64 @@ describe('getBasemapManagementEnv', () => {
         mapServer: { url: 'http://mapproxy-from-env', exposureType: 'ROUTE' },
         accessToken: { attributeName: 'access', injectionType: 'header', tokenValue: 'token-from-env' },
         uploadLimits: { maxSizeBytes: 456 },
-        fallback: { storagePath: '/var/basemaps/custom.json' },
-        baseMaps: { basemaps: [{ id: 'from-env' }] },
+        fallback: { storagePath: '/var/basemaps/custom.json', basemaps: [{ id: 'from-env' }] },
         fallbackMode: false,
       });
     });
 
-    it('ignores an empty environment variable (node-config semantics), keeping the file value', async () => {
+    it('should ignore an empty environment variable (node-config semantics), keeping the file value', async () => {
       process.env.MAP_SERVER_URL = '';
-      await initConfig(true);
+      await initConfig();
 
       expect(getBasemapManagementEnv(getConfig()).mapServer.url).toBe('http://mapproxy-from-file/api/raster/v1');
     });
 
-    it('does not read BASEMAP_FALLBACK_MODE from the config files', async () => {
+    it('should not read FALLBACK_MODE from the config files', async () => {
       writeFileSync(path.join(configDir, 'local-test.json'), JSON.stringify({ fallbackMode: true }));
-      await initConfig(true);
+      await initConfig();
 
       expect(getBasemapManagementEnv(getConfig()).fallbackMode).toBe(false);
     });
 
-    it('fails startup with a clear error when BASE_MAPS is not valid JSON', async () => {
+    it('should fail startup with a clear error when BASE_MAPS is not valid JSON', async () => {
       process.env.BASE_MAPS = '{not valid json';
 
-      await expect(initConfig(true)).rejects.toThrow(/__format parser error in BASE_MAPS/);
+      await expect(initConfig()).rejects.toThrow(/__format parser error in BASE_MAPS/);
     });
   });
 
-  describe('BASEMAP_FALLBACK_MODE (raw environment variable)', () => {
-    it('is disabled when unset', () => {
+  describe('FALLBACK_MODE (raw environment variable)', () => {
+    it('should be disabled when unset', () => {
       expect(fromConfig(validConfig()).fallbackMode).toBe(false);
     });
 
-    it('is disabled when explicitly "false"', () => {
-      process.env.BASEMAP_FALLBACK_MODE = 'false';
+    it('should be disabled when explicitly "false"', () => {
+      process.env.FALLBACK_MODE = 'false';
 
       expect(fromConfig(validConfig()).fallbackMode).toBe(false);
     });
 
-    it('is enabled only by an explicit "true"', () => {
-      process.env.BASEMAP_FALLBACK_MODE = 'true';
+    it('should accept an absent fallback section, in either mode', () => {
+      const withoutFallback = validConfig();
+      delete withoutFallback.fallback;
+
+      expect(fromConfig(withoutFallback).fallback).toBeUndefined();
+
+      process.env.FALLBACK_MODE = 'true';
+
+      expect(fromConfig(withoutFallback)).toEqual({ ...withoutFallback, fallbackMode: true });
+    });
+
+    it('should be enabled only by an explicit "true"', () => {
+      process.env.FALLBACK_MODE = 'true';
 
       expect(fromConfig(validConfig()).fallbackMode).toBe(true);
     });
 
-    it.each(['', 'TRUE', '1', 'yes', ' true'])('fails startup for the malformed value %j instead of guessing', (value) => {
-      process.env.BASEMAP_FALLBACK_MODE = value;
+    it.each(['', 'TRUE', '1', 'yes', ' true'])('should fail startup for the malformed value %j instead of guessing', (value) => {
+      process.env.FALLBACK_MODE = value;
 
-      expect(() => fromConfig(validConfig())).toThrow(/invalid BASEMAP_FALLBACK_MODE/);
+      expect(() => fromConfig(validConfig())).toThrow(/invalid FALLBACK_MODE/);
     });
   });
 });

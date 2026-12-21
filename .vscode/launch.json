@@ -28,7 +28,6 @@
         "TELEMETRY_METRICS_ENABLED": "false",
         "TELEMETRY_TRACING_URL": "http://localhost:55681/v1/trace",
         "TELEMETRY_METRICS_URL": "http://localhost:55681/v1/metrics",
-        "CONFIG_OFFLINE_MODE": "true",
         "CONFIG_MANAGEMENT_URL": "https://infra-config-config-server-manual-route-infra-services.apps.j1lk3njp.eastus.aroapp.io"
         // "OPENAPI_FILE_PATH": "./openapi3.yaml"
       }
@@ -49,15 +48,14 @@
       "runtimeArgs": ["--enable-source-maps", "--import", "./instrumentation.mjs"],
       "env": {
         "NODE_ENV": "development",
-        "SERVER_PORT": "8081",
+        "SERVER_PORT": "8080",
         "RESPONSE_COMPRESSION_ENABLED": "true",
         "REQUEST_PAYLOAD_LIMIT": "1mb",
         "LOG_PRETTY_PRINT_ENABLED": "true",
         "TELEMETRY_TRACING_ENABLED": "false",
         "TELEMETRY_METRICS_ENABLED": "false",
-        "CONFIG_OFFLINE_MODE": "true",
-        "BASEMAP_FALLBACK_MODE": "true",
-        "BASEMAP_FALLBACK_STORAGE_PATH": "${workspaceFolder}/config/local-fallback-basemaps.json"
+        "FALLBACK_MODE": "true",
+        "FALLBACK_STORAGE_PATH": "${workspaceFolder}/config/local-fallback-basemaps.json"
       }
     }
   ]

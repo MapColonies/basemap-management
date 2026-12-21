@@ -10,11 +10,6 @@ const ERROR_BODY_PREVIEW_LENGTH = 200;
 
 let configInstance: ConfigType | undefined;
 
-function readEnv(name: string): string | undefined {
-  const value = process.env[name]?.trim();
-  return value === undefined || value === '' ? undefined : value;
-}
-
 function describeConfigErrorPayload(payload: unknown): string {
   if (typeof payload !== 'object' || payload === null) {
     return '';
@@ -32,68 +27,69 @@ function describeConfigErrorPayload(payload: unknown): string {
   return details.length > 0 ? ` (${details.join(', ')})` : '';
 }
 
-/**
- * Turns the low level failures of `@map-colonies/config` into an actionable message.
- * Without it an HTML response from a wrong address surfaces only as an undici
- * `SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON`, with no hint of which URL was requested.
- */
 function describeInitError(error: unknown, configServerUrl: string | undefined): Error {
   const source = configServerUrl === undefined ? 'the local configuration files' : `the config server at "${configServerUrl}"`;
 
   if (error instanceof SyntaxError) {
     return new Error(
-      `failed to initialize configuration - ${source} answered with a non-JSON body (${error.message}). ` +
-        `verify that ${CONFIG_SERVER_URL} points at the config manager API and that no other service is listening on that address`,
+      `Failed to initialize configuration - ${source} answered with a non-JSON body (${error.message}). ` +
+        `Verify that ${CONFIG_SERVER_URL} is the config manager API base including /api (e.g. http://config-server/api) and that no other service is listening on that address`,
       { cause: error }
     );
   }
 
   if (error instanceof ConfigError) {
     return new Error(
-      `failed to initialize configuration from ${source} - ${error.name}: ${error.message}${describeConfigErrorPayload(error.payload)}`,
+      `Failed to initialize configuration from ${source} - ${error.name}: ${error.message}${describeConfigErrorPayload(error.payload)}`,
       {
         cause: error,
       }
     );
   }
 
-  return new Error(`failed to initialize configuration from ${source} - ${String(error)}`, { cause: error });
+  return new Error(`Failed to initialize configuration from ${source} - ${String(error)}`, { cause: error });
 }
 
 /**
  * Initializes the configuration of the service itself.
  * This should only be called from the instrumentation file.
  *
- * The service runs with `CONFIG_OFFLINE_MODE=true` everywhere, so the configuration is built from the local
- * config files and the environment and no document has to be registered in config-server for it. This is
- * unrelated to `BASEMAP_FALLBACK_MODE`, which alone decides where basemaps are persisted, and to the
+ * Offline is the default (`offlineMode: true`), so the configuration is built from the local config files and the
+ * environment and no document has to be registered in config-server for it. As in `ts-server-boilerplate`,
+ * `@map-colonies/config` lets `CONFIG_OFFLINE_MODE` override the option and validates it. This is
+ * unrelated to `FALLBACK_MODE`, which alone decides where basemaps are persisted, and to the
  * config-server, raster catalog and map server clients, which keep calling their configured services.
  *
  * Remote initialization stays available by setting `CONFIG_OFFLINE_MODE=false` together with `CONFIG_SERVER_URL`.
- * @param offlineMode when true the configuration is read from the local config files only, without contacting the config server.
  * @returns A Promise that resolves when the configuration is successfully initialized.
  */
-async function initConfig(offlineMode?: boolean): Promise<void> {
-  const isOfflineMode = offlineMode ?? readEnv(CONFIG_OFFLINE_MODE)?.toLowerCase() === 'true';
-  const configServerUrl = isOfflineMode ? undefined : readEnv(CONFIG_SERVER_URL);
+async function initConfig(): Promise<void> {
+  const offlineModeValue = process.env[CONFIG_OFFLINE_MODE];
 
-  if (!isOfflineMode && configServerUrl === undefined) {
+  if (offlineModeValue === '') {
+    throw new Error(`Invalid ${CONFIG_OFFLINE_MODE} value "". Expected "true", "false", or unset (defaults to local config files)`);
+  }
+
+  const isOnlineMode = offlineModeValue === 'false';
+  const configServerUrl = process.env[CONFIG_SERVER_URL]?.trim();
+
+  if (isOnlineMode && (configServerUrl === undefined || configServerUrl === '')) {
     throw new Error(
-      `cannot initialize configuration - ${CONFIG_OFFLINE_MODE} is disabled but ${CONFIG_SERVER_URL} is not set. ` +
-        `set the config server URL, or set ${CONFIG_OFFLINE_MODE}=true to initialize the configuration from the local config files`
+      `Cannot initialize configuration: ${CONFIG_OFFLINE_MODE} is "false" but ${CONFIG_SERVER_URL} is not set. ` +
+        `Provide a config server URL or set ${CONFIG_OFFLINE_MODE} = true to use local config files`
     );
   }
 
   try {
-    configInstance = await config({ schema: commonBoilerplateV3, offlineMode });
+    configInstance = await config({ schema: commonBoilerplateV3, offlineMode: true });
   } catch (error) {
-    throw describeInitError(error, configServerUrl);
+    throw describeInitError(error, isOnlineMode ? configServerUrl : undefined);
   }
 }
 
 function getConfig(): ConfigType {
   if (!configInstance) {
-    throw new Error('config not initialized');
+    throw new Error('Config not initialized');
   }
   return configInstance;
 }

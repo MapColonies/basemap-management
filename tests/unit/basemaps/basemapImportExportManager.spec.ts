@@ -71,7 +71,7 @@ describe('BasemapImportExportManager', () => {
   });
 
   describe('#exportBasemap', () => {
-    it('writes the persisted catalog layer through in its canonical input form - no identity translation needed', async () => {
+    it('should write the persisted catalog layer through in its canonical input form - no identity translation needed', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.resolve(new Response(buildImageBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
@@ -88,7 +88,7 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('names the package after the basemap, not after its derived id', async () => {
+    it('should name the package after the basemap, not after its derived id', async () => {
       const basemap = await basemapsManager.create({
         name: 'מפת בסיס עולמית',
         thumbnail: { url: 'https://example.com/thumb.png' },
@@ -115,7 +115,7 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('passes an external layer through unchanged', async () => {
+    it('should pass an external layer through unchanged', async () => {
       const basemap = await basemapsManager.create({
         name: 'External Only',
         thumbnail: { url: 'https://example.com/thumb.png' },
@@ -153,7 +153,7 @@ describe('BasemapImportExportManager', () => {
       ['the generic content-type data-service answers with', { 'content-type': 'application/octet-stream' }, 'thumbnail.png'],
       ['no content-type header at all', {}, 'thumbnail.png'],
       ['a content-type header that is not an image type', { 'content-type': 'text/html' }, 'thumbnail.png'],
-    ])('packs the thumbnail in its own format when the response has %s', async (_label, headers, expectedFile) => {
+    ])('should pack the thumbnail in its own format when the response has %s', async (_label, headers, expectedFile) => {
       const thumbnail = buildImageBuffer();
       vi.stubGlobal(
         'fetch',
@@ -168,7 +168,7 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('writes no thumbnail width/height into the manifest', async () => {
+    it('should write no thumbnail width/height into the manifest', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.resolve(new Response(buildImageBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
@@ -182,7 +182,7 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('packs the fetched bytes unchanged, converting nothing', async () => {
+    it('should pack the fetched bytes unchanged, converting nothing', async () => {
       const thumbnail = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x11, 0x22, 0x33]);
       vi.stubGlobal(
         'fetch',
@@ -201,7 +201,7 @@ describe('BasemapImportExportManager', () => {
       ['an SVG, whose rendering would run the script it may carry', 'image/svg+xml', 'https://example.com/thumb.svg'],
       ['neither an image content-type nor an image file extension', 'text/html', 'https://example.com/thumb'],
       ['an extension that is not an image one', 'application/octet-stream', 'https://example.com/thumb.bin'],
-    ])('throws UpstreamServiceError when the thumbnail is described as %s', async (_label, contentType, thumbnailUrl) => {
+    ])('should throw UpstreamServiceError when the thumbnail is described as %s', async (_label, contentType, thumbnailUrl) => {
       const basemap = await basemapsManager.create({
         name: 'Undescribable thumbnail',
         thumbnail: { url: thumbnailUrl },
@@ -234,7 +234,7 @@ describe('BasemapImportExportManager', () => {
       ['WebP', 'image/webp', 'thumbnail.webp'],
       ['JPEG', 'image/jpeg', 'thumbnail.jpeg'],
       ['GIF', 'image/gif', 'thumbnail.gif'],
-    ])('exports a %s basemap into a package this service can read back', async (_label, expectedMimeType, expectedFile) => {
+    ])('should export a %s basemap into a package this service can read back', async (_label, expectedMimeType, expectedFile) => {
       const thumbnail = buildImageBuffer();
       vi.stubGlobal(
         'fetch',
@@ -259,7 +259,7 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('round-trips an exported package back through validateImport, producing a correctly typed thumbnail data URL', async () => {
+    it('should round-trip an exported package back through validateImport, producing a correctly typed thumbnail data URL', async () => {
       const thumbnail = buildImageBuffer();
       vi.stubGlobal(
         'fetch',
@@ -276,11 +276,11 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('throws NotFoundError for an unknown basemap id', async () => {
+    it('should throw NotFoundError for an unknown basemap id', async () => {
       await expect(manager.exportBasemap('missing-id')).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    it('throws UpstreamServiceError when the thumbnail cannot be fetched (network failure)', async () => {
+    it('should throw UpstreamServiceError when the thumbnail cannot be fetched (network failure)', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.reject(new Error('ECONNREFUSED')))
@@ -291,7 +291,7 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('throws UpstreamServiceError when the thumbnail fetch returns a non-ok status', async () => {
+    it('should throw UpstreamServiceError when the thumbnail fetch returns a non-ok status', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.resolve(new Response(null, { status: 404 })))
@@ -304,7 +304,7 @@ describe('BasemapImportExportManager', () => {
   });
 
   describe('#validateImport', () => {
-    it('resolves a CATALOG_RESOURCE layer that exists in this environment and reports no role conflict when isCurrent is false', async () => {
+    it('should resolve a CATALOG_RESOURCE layer that exists in this environment and report no role conflict when isCurrent is false', async () => {
       const portable = {
         name: 'Imported Basemap',
         isCurrent: false,
@@ -343,7 +343,7 @@ describe('BasemapImportExportManager', () => {
       expect(review.thumbnail.url).toMatch(/^data:image\/png;base64,/);
     });
 
-    it('reports an unresolved layer when the catalog resource is not found in this environment, without persisting anything', async () => {
+    it('should report an unresolved layer when the catalog resource is not found in this environment, without persisting anything', async () => {
       const portable = {
         name: 'Imported Basemap',
         isCurrent: false,
@@ -385,7 +385,7 @@ describe('BasemapImportExportManager', () => {
       await expect(basemapsManager.list()).resolves.toHaveLength(1);
     });
 
-    it('marks an external layer as resolved without any raster lookup', async () => {
+    it('should mark an external layer as resolved without any raster lookup', async () => {
       const portable = {
         name: 'Imported Basemap',
         isCurrent: false,

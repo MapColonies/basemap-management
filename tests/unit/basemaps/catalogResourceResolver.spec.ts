@@ -51,7 +51,7 @@ describe('CatalogResourceResolver', () => {
     resolver = new CatalogResourceResolver(rasterCatalogClient, mapServerClient, await jsLogger({ enabled: false }));
   });
 
-  it('resolves a catalog resource into its record and the capability matching its WMTS link name, keeping its reference', async () => {
+  it('should resolve a catalog resource into its record and the capability matching its WMTS link name, keeping its reference', async () => {
     await expect(resolver.createScope()(CATALOG_SOURCE)).resolves.toEqual({
       type: SourceType.CATALOG_RESOURCE,
       domain: Domain.RASTER,
@@ -63,21 +63,21 @@ describe('CatalogResourceResolver', () => {
     expect(rasterCatalogClient.resolveLayer).toHaveBeenCalledWith(Domain.RASTER, CATALOG_SOURCE.uniqueness);
   });
 
-  it('returns UNRESOLVED (keeping the original uniqueness) when the record is not found, without fetching capabilities', async () => {
+  it('should return UNRESOLVED (keeping the original uniqueness) when the record is not found, without fetching capabilities', async () => {
     rasterCatalogClient.resolveLayer.mockResolvedValue(null);
 
     await expect(resolver.createScope()(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
     expect(mapServerClient.getCapabilities).not.toHaveBeenCalled();
   });
 
-  it('returns UNRESOLVED (never fails the request) when the Raster Catalog client rejects, e.g. PyCSW unreachable', async () => {
+  it('should return UNRESOLVED (never fails the request) when the Raster Catalog client rejects, e.g. PyCSW unreachable', async () => {
     rasterCatalogClient.resolveLayer.mockRejectedValue(new Error('Raster PyCSW request failed'));
 
     await expect(resolver.createScope()(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
   });
 
   describe('strict: true (used by write-path validation)', () => {
-    it('still resolves a valid catalog resource the same way as the default scope', async () => {
+    it('should still resolve a valid catalog resource the same way as the default scope', async () => {
       await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).resolves.toEqual({
         type: SourceType.CATALOG_RESOURCE,
         domain: Domain.RASTER,
@@ -88,44 +88,44 @@ describe('CatalogResourceResolver', () => {
       });
     });
 
-    it('still returns UNRESOLVED (rather than rejecting) when the record is simply not found', async () => {
+    it('should still return UNRESOLVED (rather than rejecting) when the record is simply not found', async () => {
       rasterCatalogClient.resolveLayer.mockResolvedValue(null);
 
       await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
     });
 
-    it('rejects (does not fold into UNRESOLVED) when the Raster Catalog client itself fails', async () => {
+    it('should reject (does not fold into UNRESOLVED) when the Raster Catalog client itself fails', async () => {
       rasterCatalogClient.resolveLayer.mockRejectedValue(new Error('Raster PyCSW request failed'));
 
       await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).rejects.toThrow('Raster PyCSW request failed');
     });
 
-    it('still returns UNRESOLVED when MapProxy (not the Raster Catalog) is unreachable', async () => {
+    it('should still return UNRESOLVED when MapProxy (not the Raster Catalog) is unreachable', async () => {
       mapServerClient.getCapabilities.mockRejectedValue(new Error('ECONNREFUSED'));
 
       await expect(resolver.createScope({ strict: true })(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
     });
   });
 
-  it('returns UNRESOLVED when the record has no WMTS link', async () => {
+  it('should return UNRESOLVED when the record has no WMTS link', async () => {
     rasterCatalogClient.resolveLayer.mockResolvedValue({ ...RECORD, links: [{ protocol: 'WMS', name: 'x', url: 'u' }] });
 
     await expect(resolver.createScope()(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
   });
 
-  it('returns UNRESOLVED when no MapProxy capability matches - never a resolved source without capabilities', async () => {
+  it('should return UNRESOLVED when no MapProxy capability matches - never a resolved source without capabilities', async () => {
     mapServerClient.getCapabilities.mockResolvedValue([{ id: 'some-other-layer' } as CapabilityWMTS]);
 
     await expect(resolver.createScope()(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
   });
 
-  it('returns UNRESOLVED when MapProxy is unreachable', async () => {
+  it('should return UNRESOLVED when MapProxy is unreachable', async () => {
     mapServerClient.getCapabilities.mockRejectedValue(new Error('ECONNREFUSED'));
 
     await expect(resolver.createScope()(CATALOG_SOURCE)).resolves.toEqual(UNRESOLVED);
   });
 
-  it('fetches the capabilities document at most once per scope', async () => {
+  it('should fetch the capabilities document at most once per scope', async () => {
     const resolve = resolver.createScope();
 
     await Promise.all([resolve(CATALOG_SOURCE), resolve(CATALOG_SOURCE), resolve(CATALOG_SOURCE)]);
@@ -133,7 +133,7 @@ describe('CatalogResourceResolver', () => {
     expect(mapServerClient.getCapabilities).toHaveBeenCalledTimes(1);
   });
 
-  it('returns an external source as RESOLVED with its details unchanged, without any catalog or MapProxy lookup', async () => {
+  it('should return an external source as RESOLVED with its details unchanged, without any catalog or MapProxy lookup', async () => {
     const external = {
       type: SourceType.EXTERNAL,
       details: { protocol: 'WMTS', name: 'n', url: 'https://example.com', layer: 'ortho' },
@@ -148,7 +148,7 @@ describe('CatalogResourceResolver', () => {
     expect(mapServerClient.getCapabilities).not.toHaveBeenCalled();
   });
 
-  it('fails loudly on a persisted source of an unknown (e.g. legacy RASTER_RESOURCE) type instead of mislabelling it', async () => {
+  it('should fail loudly on a persisted source of an unknown (e.g. legacy RASTER_RESOURCE) type instead of mislabelling it', async () => {
     const legacy = { type: 'RASTER_RESOURCE', productId: '12345', productType: ProductType.ORTHOPHOTO } as unknown as CatalogResourceLayerSource;
 
     await expect(resolver.createScope()(legacy)).rejects.toThrow(/unsupported type "RASTER_RESOURCE"/);

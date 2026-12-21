@@ -63,7 +63,7 @@ describe('basemaps', () => {
   };
 
   beforeAll(async () => {
-    await initConfig(true);
+    await initConfig();
   });
 
   beforeEach(async () => {
@@ -96,7 +96,7 @@ describe('basemaps', () => {
   }
 
   describe('removed thumbnail upload endpoint', () => {
-    it('no longer exposes POST /basemaps/thumbnails', async () => {
+    it('should no longer expose POST /basemaps/thumbnails', async () => {
       const response = await request(app)
         .post('/basemaps/thumbnails')
         .attach('thumbnail', buildImageBuffer(), { filename: 'thumb.png', contentType: 'image/png' });
@@ -107,7 +107,7 @@ describe('basemaps', () => {
   });
 
   describe('CRUD', () => {
-    it('creates, lists, gets, updates, and deletes a basemap', async () => {
+    it('should create, list, get, update, and delete a basemap', async () => {
       const thumbnail = readyThumbnail();
 
       const createResponse = await requestSender.createBasemap({
@@ -146,7 +146,7 @@ describe('basemaps', () => {
       expect(afterDelete.status).toBe(httpStatusCodes.NOT_FOUND);
     });
 
-    it('rejects an invalid opacity with 400', async () => {
+    it('should reject an invalid opacity with 400', async () => {
       const thumbnail = readyThumbnail();
 
       const response = await requestSender.createBasemap({
@@ -182,13 +182,13 @@ describe('basemaps', () => {
       expect(configServerClient.document.basemaps).toEqual([]);
     });
 
-    it('returns 404 for an unknown basemap id', async () => {
+    it('should return 404 for an unknown basemap id', async () => {
       const response = await requestSender.getBasemap({ pathParams: { basemapId: 'does-not-exist' } });
 
       expect(response.status).toBe(httpStatusCodes.NOT_FOUND);
     });
 
-    it('returns 404 when updating an unknown basemap id', async () => {
+    it('should return 404 when updating an unknown basemap id', async () => {
       const thumbnail = readyThumbnail();
       const response = await requestSender.updateBasemap({
         pathParams: { basemapId: 'does-not-exist' },
@@ -198,13 +198,13 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.NOT_FOUND);
     });
 
-    it('returns 404 when deleting an unknown basemap id', async () => {
+    it('should return 404 when deleting an unknown basemap id', async () => {
       const response = await requestSender.deleteBasemap({ pathParams: { basemapId: 'does-not-exist' } });
 
       expect(response.status).toBe(httpStatusCodes.NOT_FOUND);
     });
 
-    it('setting isCurrent on a new basemap clears it from the previous owner', async () => {
+    it('should clear isCurrent from the previous owner when it is set on a new basemap', async () => {
       const thumbnail = readyThumbnail();
       const first = await requestSender.createBasemap({
         requestBody: { name: 'First', thumbnail, isCurrent: true, isForPreview: false, layers: [externalLayer('first')] },
@@ -220,7 +220,7 @@ describe('basemaps', () => {
       expect((refreshedFirst.body as { isCurrent: boolean }).isCurrent).toBe(false);
     });
 
-    it('derives the basemap id from its layer sources instead of accepting one from the caller', async () => {
+    it('should derive the basemap id from its layer sources instead of accepting one from the caller', async () => {
       const thumbnail = readyThumbnail();
       const layers = [externalLayer('derived')];
 
@@ -232,7 +232,7 @@ describe('basemaps', () => {
       expect((response.body as { id: string }).id).toBe(generateBasemapId(layers));
     });
 
-    it('rejects a second basemap built from the same layer sources with 409, leaving the first untouched', async () => {
+    it('should reject a second basemap built from the same layer sources with 409, leaving the first untouched', async () => {
       const thumbnail = readyThumbnail();
       const layers = [externalLayer('duplicate')];
       const first = await requestSender.createBasemap({
@@ -253,7 +253,7 @@ describe('basemaps', () => {
       expect((refreshed.body as { name: string }).name).toBe('Original');
     });
 
-    it('re-derives the basemap id when its layers change, replacing the entry under the original id', async () => {
+    it('should re-derive the basemap id when its layers change, replacing the entry under the original id', async () => {
       const thumbnail = readyThumbnail();
       const created = await requestSender.createBasemap({
         requestBody: { name: 'Composed', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('before')] },
@@ -266,7 +266,9 @@ describe('basemaps', () => {
       });
 
       expect(response.status).toBe(httpStatusCodes.OK);
+
       const updatedId = (response.body as { id: string }).id;
+
       expect(updatedId).toBe(generateBasemapId([externalLayer('after')]));
       expect(updatedId).not.toBe(basemapId);
       expect(configServerClient.document.basemaps).toHaveLength(1);
@@ -274,7 +276,7 @@ describe('basemaps', () => {
       expect((await requestSender.getBasemap({ pathParams: { basemapId: updatedId } })).status).toBe(httpStatusCodes.OK);
     });
 
-    it('rejects with 409 an update whose new layer composition belongs to another basemap', async () => {
+    it('should reject with 409 an update whose new layer composition belongs to another basemap', async () => {
       const thumbnail = readyThumbnail();
       const occupant = await requestSender.createBasemap({
         requestBody: { name: 'Occupant', thumbnail, isCurrent: false, isForPreview: false, layers: [externalLayer('occupied')] },
@@ -295,7 +297,7 @@ describe('basemaps', () => {
       expect(configServerClient.document).toEqual(before);
     });
 
-    it('surfaces a config-server failure as an error response rather than hanging', async () => {
+    it('should surface a config-server failure as an error response rather than hanging', async () => {
       configServerClient.getLatest = async () => Promise.reject(new Error('config-server unreachable'));
 
       const response = await requestSender.listBasemaps();
@@ -330,7 +332,7 @@ describe('basemaps', () => {
       return (createResponse.body as { id: string }).id;
     }
 
-    it('exports a basemap as a ZIP containing basemap.json and the thumbnail binary', async () => {
+    it('should export a basemap as a ZIP containing basemap.json and the thumbnail binary', async () => {
       const basemapId = await createBasemapWithRasterLayer();
 
       const response = await request(app).get(`/basemaps/${basemapId}/export`).buffer(true).parse(binaryParser);
@@ -352,7 +354,7 @@ describe('basemaps', () => {
       });
     });
 
-    it('offers a non-ASCII basemap name through the RFC 5987 filename* form, with an ASCII fallback', async () => {
+    it('should offer a non-ASCII basemap name through the RFC 5987 filename* form, with an ASCII fallback', async () => {
       const createResponse = await requestSender.createBasemap({
         requestBody: {
           name: 'מפת בסיס',
@@ -379,7 +381,7 @@ describe('basemaps', () => {
       );
     });
 
-    it('resolves a persisted catalog layer into its record and MapProxy capabilities on GET', async () => {
+    it('should resolve a persisted catalog layer into its record and MapProxy capabilities on GET', async () => {
       const basemapId = await createBasemapWithRasterLayer();
 
       const response = await requestSender.getBasemap({ pathParams: { basemapId } });
@@ -398,7 +400,7 @@ describe('basemaps', () => {
       });
     });
 
-    it('accepts a read response sent back as an update and persists only the input contract', async () => {
+    it('should accept a read response sent back as an update and persist only the input contract', async () => {
       const basemapId = await createBasemapWithRasterLayer();
       const read = (await requestSender.getBasemap({ pathParams: { basemapId } })).body as Record<string, unknown> & { layers: unknown[] };
       const response = await request(app)
@@ -413,7 +415,7 @@ describe('basemaps', () => {
       });
     });
 
-    it('returns an external layer as RESOLVED with its details unchanged on GET', async () => {
+    it('should return an external layer as RESOLVED with its details unchanged on GET', async () => {
       const thumbnail = readyThumbnail();
       const details = { protocol: 'WMTS' as const, name: 'osm', url: 'https://example.com/wmts', extras: { layer: 'ortho' } };
       const createResponse = await requestSender.createBasemap({
@@ -436,7 +438,7 @@ describe('basemaps', () => {
       expect(body.layers[0]?.source).toEqual({ type: SourceType.EXTERNAL, status: Status.RESOLVED, details });
     });
 
-    it('rejects a catalog layer with an incomplete uniqueness with 400 (productId/productType are required)', async () => {
+    it('should reject a catalog layer with an incomplete uniqueness with 400 (productId/productType are required)', async () => {
       const thumbnail = readyThumbnail();
       const uniqueness = { productId: 'unknown-product', productType: ProductType.ORTHOPHOTO };
       const createResponse = await request(app)
@@ -452,7 +454,7 @@ describe('basemaps', () => {
       expect(createResponse.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
-    it('rejects a catalog layer with a null productId with 400 (productId/productType are required)', async () => {
+    it('should reject a catalog layer with a null productId with 400 (productId/productType are required)', async () => {
       const thumbnail = readyThumbnail();
 
       const response = await request(app)
@@ -479,7 +481,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
-    it('rejects a catalog layer with an out-of-list productType with 400 (the OpenAPI schema now documents a known-value enum)', async () => {
+    it('should reject a catalog layer with an out-of-list productType with 400 (the OpenAPI schema now documents a known-value enum)', async () => {
       const thumbnail = readyThumbnail();
 
       const response = await request(app)
@@ -506,7 +508,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
-    it('still rejects a catalog layer whose uniqueness values have the wrong JSON type with 400', async () => {
+    it('should still reject a catalog layer whose uniqueness values have the wrong JSON type with 400', async () => {
       const thumbnail = readyThumbnail();
 
       const response = await request(app)
@@ -522,7 +524,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
-    it('returns the layer as UNRESOLVED with null layer/capabilities when MapProxy has no matching capability', async () => {
+    it('should return the layer as UNRESOLVED with null layer/capabilities when MapProxy has no matching capability', async () => {
       const basemapId = await createBasemapWithRasterLayer();
       mapServerCapabilities = [];
 
@@ -553,7 +555,7 @@ describe('basemaps', () => {
       ],
       ['the legacy RASTER_RESOURCE shape', { type: 'RASTER_RESOURCE', productId: 'p', productType: 'Orthophoto' }],
       ['an unsupported domain', { type: 'CATALOG_RESOURCE', domain: 'VECTOR', uniqueness: { productId: 'p', productType: 'Orthophoto' } }],
-    ])('rejects a write whose layer source is %s with 400', async (_label, source) => {
+    ])('should reject a write whose layer source is %s with 400', async (_label, source) => {
       const thumbnail = readyThumbnail();
 
       const response = await request(app)
@@ -563,7 +565,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
-    it('validates an import package and reports an unresolved catalog layer without persisting anything', async () => {
+    it('should validate an import package and report an unresolved catalog layer without persisting anything', async () => {
       const portable = {
         name: 'Imported',
         isCurrent: false,
@@ -620,7 +622,7 @@ describe('basemaps', () => {
       ['a GIF thumbnail', 'thumbnail.gif', 'image/gif'],
       ['an AVIF thumbnail', 'thumbnail.avif', 'image/avif'],
       ['a BMP thumbnail', 'thumbnail.bmp', 'image/bmp'],
-    ])('validates an import package carrying %s, in its own format', async (_label, fileName, expectedMimeType) => {
+    ])('should validate an import package carrying %s, in its own format', async (_label, fileName, expectedMimeType) => {
       const thumbnailBuffer = buildImageBuffer();
       const portable = {
         name: 'Imported',
@@ -646,7 +648,7 @@ describe('basemaps', () => {
       expect(body.thumbnail).toEqual({ url: `data:${expectedMimeType};base64,${thumbnailBuffer.toString('base64')}` });
     });
 
-    it('validates an import package written before the manifest dropped thumbnail width/height', async () => {
+    it('should validate an import package written before the manifest dropped thumbnail width/height', async () => {
       const legacyPortable = {
         name: 'Legacy Package',
         isCurrent: false,
@@ -671,7 +673,7 @@ describe('basemaps', () => {
       });
     });
 
-    it('rejects an import package whose basemap.json names the thumbnail as an SVG', async () => {
+    it('should reject an import package whose basemap.json names the thumbnail as an SVG', async () => {
       const portable = { name: 'Bad Thumb', isCurrent: false, isForPreview: false, thumbnail: { file: 'thumbnail.svg' }, layers: [] as unknown[] };
       const zip = new jsZip();
       zip.file('basemap.json', JSON.stringify(portable));
@@ -685,7 +687,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
-    it('refuses a package whose declared body length is past the limit, before reading the body', async () => {
+    it('should refuse a package whose declared body length is past the limit, before reading the body', async () => {
       const oversizedBody = Buffer.alloc(UPLOAD_MAX_SIZE_BYTES + MULTIPART_ENVELOPE_ALLOWANCE_BYTES + 1024);
 
       const response = await request(app)
@@ -696,7 +698,7 @@ describe('basemaps', () => {
       expect((response.body as { message: string }).message).toContain(String(UPLOAD_MAX_SIZE_BYTES));
     });
 
-    it('refuses a package one byte past the limit, through the multipart parser', async () => {
+    it('should refuse a package one byte past the limit, through the multipart parser', async () => {
       const justOver = Buffer.alloc(UPLOAD_MAX_SIZE_BYTES + 1);
 
       const response = await request(app)
@@ -706,7 +708,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.REQUEST_TOO_LONG);
     });
 
-    it('lets a package exactly at the limit through to the archive reader', async () => {
+    it('should let a package exactly at the limit through to the archive reader', async () => {
       const atLimit = Buffer.alloc(UPLOAD_MAX_SIZE_BYTES);
 
       const response = await request(app)
@@ -716,7 +718,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.BAD_REQUEST);
     });
 
-    it('exports a basemap and reads the very same package back through import/validate', async () => {
+    it('should export a basemap and read the very same package back through import/validate', async () => {
       const basemapId = await createBasemapWithRasterLayer();
       const exportResponse = await request(app).get(`/basemaps/${basemapId}/export`).buffer(true).parse(binaryParser);
 
@@ -739,13 +741,13 @@ describe('basemaps', () => {
       });
     });
 
-    it('returns 404 when exporting an unknown basemap id', async () => {
+    it('should return 404 when exporting an unknown basemap id', async () => {
       const response = await request(app).get('/basemaps/does-not-exist/export');
 
       expect(response.status).toBe(httpStatusCodes.NOT_FOUND);
     });
 
-    it('returns 400 when the import package is not a valid ZIP', async () => {
+    it('should return 400 when the import package is not a valid ZIP', async () => {
       const response = await request(app)
         .post('/basemaps/import/validate')
         .attach('package', Buffer.from('not a zip'), { filename: 'basemap.zip', contentType: 'application/zip' });
@@ -769,7 +771,7 @@ describe('basemaps', () => {
     const EXISTING: components['schemas']['rasterUniqueness'] = { productId: KNOWN_PRODUCT_ID, productType: ProductType.ORTHOPHOTO };
     const NONEXISTENT: components['schemas']['rasterUniqueness'] = { productId: 'nonexistent', productType: ProductType.ORTHOPHOTO };
 
-    it('creates a basemap whose catalog resource layer exists', async () => {
+    it('should create a basemap whose catalog resource layer exists', async () => {
       const thumbnail = readyThumbnail();
 
       const response = await requestSender.createBasemap({
@@ -779,7 +781,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.CREATED);
     });
 
-    it('rejects creating a basemap whose catalog resource layer does not exist, and persists nothing', async () => {
+    it('should reject creating a basemap whose catalog resource layer does not exist, and persist nothing', async () => {
       const thumbnail = readyThumbnail();
 
       const response = await requestSender.createBasemap({
@@ -791,7 +793,7 @@ describe('basemaps', () => {
       expect(configServerClient.document.basemaps).toEqual([]);
     });
 
-    it('rejects the whole write when only one of several catalog resource layers does not exist', async () => {
+    it('should reject the whole write when only one of several catalog resource layers does not exist', async () => {
       const thumbnail = readyThumbnail();
 
       const response = await requestSender.createBasemap({
@@ -808,7 +810,7 @@ describe('basemaps', () => {
       expect(configServerClient.document.basemaps).toEqual([]);
     });
 
-    it('rejects updating a basemap with a nonexistent catalog resource, leaving the stored document untouched', async () => {
+    it('should reject updating a basemap with a nonexistent catalog resource, leaving the stored document untouched', async () => {
       const thumbnail = readyThumbnail();
       const createResponse = await requestSender.createBasemap({
         requestBody: { name: 'Original', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', EXISTING)] },
@@ -825,7 +827,7 @@ describe('basemaps', () => {
       expect(configServerClient.document).toEqual(before);
     });
 
-    it('does not introduce resolved layer records or capabilities into the persisted JSON on a successful create', async () => {
+    it('should not introduce resolved layer records or capabilities into the persisted JSON on a successful create', async () => {
       const thumbnail = readyThumbnail();
 
       await requestSender.createBasemap({
@@ -839,7 +841,7 @@ describe('basemaps', () => {
       ]);
     });
 
-    it('returns 502, distinct from a 400, when the Raster Catalog cannot be reached', async () => {
+    it('should return 502, distinct from a 400, when the Raster Catalog cannot be reached', async () => {
       const thumbnail = readyThumbnail();
       const originalResolveLayer = rasterCatalogClient.resolveLayer;
       rasterCatalogClient.resolveLayer = async () => Promise.reject(new UpstreamServiceError('Raster PyCSW request failed: ECONNREFUSED'));

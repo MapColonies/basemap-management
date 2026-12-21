@@ -1,4 +1,4 @@
-import mimeTypes from 'mime-types';
+import { extension as extensionOf, lookup } from 'mime-types';
 
 const SVG_MEDIA_TYPE = 'image/svg+xml';
 const IMAGE_MEDIA_TYPE_PATTERN = /^image\/(?<subtype>[a-z0-9][a-z0-9.+-]*)$/u;
@@ -25,16 +25,16 @@ function urlFileExtension(url: string): string | undefined {
 function thumbnailExtension(contentTypeHeader: string | null | undefined, thumbnailUrl: string): string | undefined {
   const headerMediaType = asImageMediaType(contentTypeHeader);
   if (headerMediaType !== undefined) {
-    const known = mimeTypes.extension(headerMediaType);
+    const known = extensionOf(headerMediaType);
     return known === false ? IMAGE_MEDIA_TYPE_PATTERN.exec(headerMediaType)?.groups?.subtype : known;
   }
 
   const extension = urlFileExtension(thumbnailUrl);
-  return extension !== undefined && asImageMediaType(mimeTypes.lookup(extension)) !== undefined ? extension : undefined;
+  return extension !== undefined && asImageMediaType(lookup(extension)) !== undefined ? extension : undefined;
 }
 
 function thumbnailMediaType(fileName: string): string | undefined {
-  return asImageMediaType(mimeTypes.lookup(fileName));
+  return asImageMediaType(lookup(fileName));
 }
 
 export { thumbnailExtension, thumbnailMediaType };

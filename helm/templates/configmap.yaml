@@ -9,7 +9,6 @@
   RESPONSE_COMPRESSION_ENABLED: {{ .Values.env.responseCompressionEnabled | quote }}
 {{- end }}
   CONFIG_MANAGEMENT_URL: {{ $CONFIG_MANAGER_OBJECT.url | quote }}
-  {{- /* `@map-colonies/config` requests `<CONFIG_SERVER_URL>/config/...`, served by the same config manager under `/api`. */}}
   CONFIG_SERVER_URL: {{ printf "%s/api" (trimSuffix "/" $CONFIG_MANAGER_OBJECT.url) | quote }}
   CONFIG_NAME: {{ quote .Values.env.configName }}
   CONFIG_VERSION: {{ quote .Values.env.configVersion }}
@@ -27,9 +26,11 @@
   MAP_SERVER_URL: {{ quote .Values.env.mapServerUrl }}
   {{/* `quote` on a bare numeric value renders large numbers in scientific notation (e.g. "2.097152e+06") - `int64` first keeps it a plain integer string. */}}
   UPLOAD_MAX_SIZE_BYTES: {{ .Values.env.uploadMaxSizeBytes | int64 | quote }}
-  BASEMAP_FALLBACK_MODE: {{ quote .Values.env.basemapFallbackMode }}
-  BASEMAP_FALLBACK_STORAGE_PATH: {{ quote .Values.env.basemapFallbackStoragePath }}
-  BASE_MAPS: {{ .Values.env.baseMaps | toJson | quote }}
+  FALLBACK_MODE: {{ quote .Values.env.fallbackMode }}
+  {{- if eq (toString .Values.env.fallbackMode) "true" }}
+  FALLBACK_STORAGE_PATH: {{ quote .Values.env.fallbackStoragePath }}
+  BASE_MAPS: {{ .Values.env.fallbackBasemaps | toJson | quote }}
+  {{- end }}
 {{- end -}}
 
 {{ include "mc-chart.configmap" (dict "MAIN_OBJECT_BLOCK" $MAIN_OBJECT_BLOCK "COMPONENT_NAME" $COMPONENT_NAME "DATA" $DATA "WITH_TELEMETRY_TRACING" true "WITH_TELEMETRY_METRICS" false "context" .)}}

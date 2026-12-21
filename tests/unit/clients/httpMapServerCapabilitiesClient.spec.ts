@@ -22,8 +22,7 @@ function envWith(
     accessToken: { attributeName: 'token', injectionType: 'queryParam', tokenValue: '', ...accessToken },
     uploadLimits: { maxSizeBytes: 1 },
     fallbackMode: false,
-    fallback: { storagePath: '/tmp/basemaps.json' },
-    baseMaps: { basemaps: [] },
+    fallback: { storagePath: '/tmp/basemaps.json', basemaps: [] },
   };
 }
 
@@ -82,7 +81,7 @@ describe('HttpMapServerCapabilitiesClient', () => {
     ['/', '/wmts/1.0.0/WMTSCapabilities.xml'],
     ['/wmts/1.0.0/WMTSCapabilities.xml', '/wmts/1.0.0/WMTSCapabilities.xml'],
     ['/api/raster/v1', '/api/raster/v1/wmts/1.0.0/WMTSCapabilities.xml'],
-  ])('appends the WMTS capabilities path to %s only when missing', async (urlSuffix, expectedPath) => {
+  ])('should append the WMTS capabilities path to %s only when missing', async (urlSuffix, expectedPath) => {
     const client = new HttpMapServerCapabilitiesClient(envWith(`${baseUrl}${urlSuffix}`), await jsLogger({ enabled: false }));
 
     const capabilities = await client.getCapabilities();
@@ -92,7 +91,7 @@ describe('HttpMapServerCapabilitiesClient', () => {
   });
 
   describe('access token (same rules as catalog-web-app-bff urlHandler)', () => {
-    it('adds the token as a query parameter for a ROUTE with queryParam injection', async () => {
+    it('should add the token as a query parameter for a ROUTE with queryParam injection', async () => {
       const client = new HttpMapServerCapabilitiesClient(
         envWith(`${baseUrl}/api/raster/v1`, { tokenValue: TOKEN }),
         await jsLogger({ enabled: false })
@@ -103,7 +102,7 @@ describe('HttpMapServerCapabilitiesClient', () => {
       expect(requestedPaths).toEqual([`/api/raster/v1/wmts/1.0.0/WMTSCapabilities.xml?token=${TOKEN}`]);
     });
 
-    it('uses the configured attribute name and keeps an existing query string', async () => {
+    it('should use the configured attribute name and keep an existing query string', async () => {
       const client = new HttpMapServerCapabilitiesClient(
         envWith(`${baseUrl}/api/raster/v1?foo=bar`, { tokenValue: TOKEN, attributeName: 'access', injectionType: 'QUERYPARAM' }),
         await jsLogger({ enabled: false })
@@ -118,7 +117,7 @@ describe('HttpMapServerCapabilitiesClient', () => {
       ['a SERVICE exposure', { exposureType: 'SERVICE' as const, tokenValue: TOKEN }],
       ['header injection', { injectionType: 'header', tokenValue: TOKEN }],
       ['an empty token', { tokenValue: '' }],
-    ])('sends no token for %s', async (_case, options) => {
+    ])('should send no token for %s', async (_case, options) => {
       const client = new HttpMapServerCapabilitiesClient(envWith(baseUrl, options), await jsLogger({ enabled: false }));
 
       await client.getCapabilities();
@@ -129,7 +128,7 @@ describe('HttpMapServerCapabilitiesClient', () => {
     it.each([
       [503, 'Internal Server Error'],
       [401, 'unauthorized'],
-    ])('never exposes the token in the thrown error or the logs when MapProxy answers %d', async (status, expectedLog) => {
+    ])('should never expose the token in the thrown error or the logs when MapProxy answers %d', async (status, expectedLog) => {
       responseStatus = status;
       const { logger, output } = await capturingLogger();
       const client = new HttpMapServerCapabilitiesClient(envWith(baseUrl, { tokenValue: TOKEN }), logger);
@@ -145,31 +144,32 @@ describe('HttpMapServerCapabilitiesClient', () => {
       expect(output()).not.toContain(TOKEN);
     });
 
-    it('never exposes the token in the logs when MapProxy is unreachable', async () => {
+    it('should never expose the token in the logs when MapProxy is unreachable', async () => {
       const { logger, output } = await capturingLogger();
       const client = new HttpMapServerCapabilitiesClient(envWith('http://127.0.0.1:1', { tokenValue: TOKEN }), logger);
 
       await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
 
       await vi.waitFor(() => expect(output()).toContain('Internal Server Error'));
+
       expect(output()).not.toContain(TOKEN);
     });
   });
 
-  it('throws on a non-ok response', async () => {
+  it('should throw on a non-ok response', async () => {
     responseStatus = 503;
     const client = new HttpMapServerCapabilitiesClient(envWith(baseUrl), await jsLogger({ enabled: false }));
 
     await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
   });
 
-  it('throws when the request itself fails', async () => {
+  it('should throw when the request itself fails', async () => {
     const client = new HttpMapServerCapabilitiesClient(envWith('http://127.0.0.1:1'), await jsLogger({ enabled: false }));
 
     await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
   });
 
-  it('keeps failing (not throwing at construction) when no URL is configured', async () => {
+  it('should keep failing (not throwing at construction) when no URL is configured', async () => {
     const client = new HttpMapServerCapabilitiesClient(envWith(''), await jsLogger({ enabled: false }));
 
     await expect(client.getCapabilities()).rejects.toBeDefined();

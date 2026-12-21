@@ -37,15 +37,17 @@ const registerExternalValues = async (options?: RegisterOptions): Promise<Depend
 
   let dataSourceDependencies: InjectionObject<unknown>[] = [{ token: CONFIG_SERVER_CLIENT, provider: { useClass: HttpConfigServerClient } }];
   if (basemapManagementEnv.fallbackMode) {
+    const { fallback } = basemapManagementEnv;
+    if (fallback === undefined) {
+      throw new Error(
+        'FALLBACK_MODE=true requires the fallback configuration, which is missing - set fallback.storagePath (FALLBACK_STORAGE_PATH) and fallback.basemaps (BASE_MAPS)'
+      );
+    }
     logger.warn({
-      msg: 'BASEMAP_FALLBACK_MODE=true - FALLBACK MODE: basemap persistence is a local file, not config-server. Raster Catalog (PyCSW) records and MapProxy capabilities are still fetched from the configured services. Requires exactly one replica.',
-      storagePath: basemapManagementEnv.fallback.storagePath,
+      msg: 'FALLBACK_MODE=true - FALLBACK MODE: basemap persistence is a local file, not config-server. Raster Catalog (PyCSW) records and MapProxy capabilities are still fetched from the configured services. Requires exactly one replica.',
+      storagePath: fallback.storagePath,
     });
-    const fileConfigServerClient = new FileConfigServerClient(
-      basemapManagementEnv.fallback.storagePath,
-      basemapManagementEnv.baseMaps.basemaps,
-      logger
-    );
+    const fileConfigServerClient = new FileConfigServerClient(fallback.storagePath, fallback.basemaps, logger);
     dataSourceDependencies = [{ token: CONFIG_SERVER_CLIENT, provider: { useValue: fileConfigServerClient } }];
   }
 
