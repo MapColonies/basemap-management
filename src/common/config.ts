@@ -67,23 +67,23 @@ async function initConfig(): Promise<void> {
   const offlineModeValue = process.env[CONFIG_OFFLINE_MODE];
 
   if (offlineModeValue === '') {
-    throw new Error(
-      `invalid ${CONFIG_OFFLINE_MODE} environment value "" - expected "true" or "false", or leave it unset to initialize from the local config files`
-    );
+    throw new Error(`Invalid ${CONFIG_OFFLINE_MODE} value "". Expected "true", "false", or unset (defaults to local config files).`);
   }
 
-  const configServerUrl = offlineModeValue === 'false' ? (process.env[CONFIG_SERVER_URL]?.trim() ?? '') : undefined;
-  if (configServerUrl === '') {
+  const isOnlineMode = offlineModeValue === 'false';
+  const configServerUrl = process.env[CONFIG_SERVER_URL]?.trim();
+
+  if (isOnlineMode && !configServerUrl) {
     throw new Error(
-      `cannot initialize configuration - ${CONFIG_OFFLINE_MODE} is disabled but ${CONFIG_SERVER_URL} is not set. ` +
-        `set the config server URL, or set ${CONFIG_OFFLINE_MODE}=true to initialize the configuration from the local config files`
+      `Cannot initialize configuration: ${CONFIG_OFFLINE_MODE} is "false" but ${CONFIG_SERVER_URL} is not set. ` +
+        `Provide a config server URL or set ${CONFIG_OFFLINE_MODE} = true to use local config files.`
     );
   }
 
   try {
     configInstance = await config({ schema: commonBoilerplateV3, offlineMode: true });
   } catch (error) {
-    throw describeInitError(error, configServerUrl);
+    throw describeInitError(error, isOnlineMode ? configServerUrl : undefined);
   }
 }
 
