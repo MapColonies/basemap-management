@@ -97,7 +97,7 @@ env:
     tokenValue: ''
   uploadMaxSizeBytes: 2097152
 route:
-  enabled: true
+  enabled: false
   annotations:
   timeout:
     enabled: false
@@ -137,3 +137,50 @@ service:
   protocol: TCP
 serviceAccount:
   create: false
+nginx:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: common/nginx
+    tag: latest
+  port: 8080
+  internalServicePort: 80
+  nginxTargetPort: &nginxTargetPort 8080
+  targetPort: *nginxTargetPort
+  clientMaxBodySize: 4m
+  authorization:
+    enabled: true
+    domain: raster
+    url: ''
+    token:
+      queryName: token
+  extraVolumes:
+    - name: nginx-config
+      configMap:
+        name: '{{ .Release.Name }}-nginx-configmap'
+  extraVolumeMounts:
+    - name: nginx-config
+      mountPath: '/etc/nginx/conf.d/default.conf'
+      subPath: default.conf
+    - name: nginx-config
+      mountPath: '/etc/nginx/nginx.conf'
+      subPath: nginx.conf
+  route:
+    enabled: true
+    rewriteTarget: /
+    routesMapping:
+      - host:
+        path: /
+    timeout:
+      enabled: false
+      duration: 60s
+    tls:
+      enabled: true
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect
+      useCerts: false
+      certificate: ''
+      key: ''
+      caCertificate: ''
+  ingress:
+    enabled: false

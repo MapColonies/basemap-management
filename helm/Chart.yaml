@@ -8,3 +8,7 @@ dependencies:
   - name: helm-common
     version: 1.0.3
     repository: oci://acrarolibotnonprod.azurecr.io/helm/library
+  - name: nginx
+    version: 1.3.0
+    repository: oci://acrarolibotnonprod.azurecr.io/helm
+    condition: nginx.enabled
