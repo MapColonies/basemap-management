@@ -1,0 +1,15 @@
+{{- if .Values.nginx.enabled -}}
+{{- $COMPONENT_NAME := "nginx" -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-nginx-configmap" .Release.Name }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" . ) | nindent 4 }}
+    app.kubernetes.io/component: {{ $COMPONENT_NAME }}
+    {{- include "mc.labels.standard" ( dict "context" . ) | nindent 4 }}
+data:
+  http.conf: {{ tpl (.Files.Get "config/http.conf") . | quote }}
+  server.conf: {{ tpl (.Files.Get "config/server.conf") . | quote }}
+  location.conf: {{ tpl (.Files.Get "config/location.conf") . | quote }}
+{{- end }}

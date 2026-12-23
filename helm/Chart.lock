@@ -2,5 +2,8 @@ dependencies:
 - name: helm-common
   repository: oci://acrarolibotnonprod.azurecr.io/helm/library
   version: 1.0.3
-digest: sha256:b6d5f52fc471ae33430cbb6977685b238485096b6a755cbdb07ed54bbe857a87
-generated: "2026-10-28T22:03:30.232299707+02:00"
+- name: nginx
+  repository: oci://acrarolibotnonprod.azurecr.io/helm/common
+  version: 2.6.1
+digest: sha256:d98d8a87180ae1aff6df21b9d8052a946492faf7379c881123d160abf32fdbda
+generated: "2026-12-23T11:59:00.329452453+02:00"
