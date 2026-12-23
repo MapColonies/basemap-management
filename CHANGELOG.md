@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.7](https://github.com/MapColonies/basemap-management/compare/v1.2.6...v1.2.7) (2026-12-23)
+
+
+### Bug Fixes
+
+* add nginx (MAPCO-11721) ([#104](https://github.com/MapColonies/basemap-management/issues/104)) ([4145963](https://github.com/MapColonies/basemap-management/commit/41459635ca350e5c0ecf42293d091209934a53ce))
+
 ## [1.2.6](https://github.com/MapColonies/basemap-management/compare/v1.2.5...v1.2.6) (2026-12-21)
 
 
