@@ -166,8 +166,6 @@ nginx:
     enabled: true
     domain: raster
     url: ''
-    token:
-      queryName: token
   extraVolumes:
     - name: nginx-config
       configMap:
