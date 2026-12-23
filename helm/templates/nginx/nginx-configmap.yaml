@@ -9,6 +9,7 @@ metadata:
     app.kubernetes.io/component: {{ $COMPONENT_NAME }}
     {{- include "mc.labels.standard" ( dict "context" . ) | nindent 4 }}
 data:
-  default.conf: {{ tpl (.Files.Get "config/default.conf") . | quote }}
-  nginx.conf: {{ tpl (.Files.Get "config/nginx.conf") . | quote }}
+  http.conf: {{ tpl (.Files.Get "config/http.conf") . | quote }}
+  server.conf: {{ tpl (.Files.Get "config/server.conf") . | quote }}
+  location.conf: {{ tpl (.Files.Get "config/location.conf") . | quote }}
 {{- end }}

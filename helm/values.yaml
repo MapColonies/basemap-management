@@ -140,14 +140,28 @@ serviceAccount:
 nginx:
   enabled: true
   replicaCount: 1
-  image:
-    repository: common/nginx
-    tag: latest
   port: 8080
   internalServicePort: 80
   nginxTargetPort: &nginxTargetPort 8080
   targetPort: *nginxTargetPort
   clientMaxBodySize: 4m
+  backend:
+    enabled: false
+  nginx:
+    allowedMethods: GET, POST, PUT, DELETE, OPTIONS
+    extensions:
+      server:
+        enabled: true
+        fileName: server.conf
+      location:
+        enabled: true
+        fileName: location.conf
+  opentelemetry:
+    serviceName: basemap-management-nginx
+    exporterHost: infra-otel.infra-services
+    exporterPort: 4317
+    samplerMethod: AlwaysOff
+    ratio: 10
   authorization:
     enabled: true
     domain: raster
@@ -160,11 +174,14 @@ nginx:
         name: '{{ .Release.Name }}-nginx-configmap'
   extraVolumeMounts:
     - name: nginx-config
-      mountPath: '/etc/nginx/conf.d/default.conf'
-      subPath: default.conf
+      mountPath: '/etc/nginx/conf.d/00-basemap-management.conf'
+      subPath: http.conf
     - name: nginx-config
-      mountPath: '/etc/nginx/nginx.conf'
-      subPath: nginx.conf
+      mountPath: '/etc/nginx/conf.d/extensions/server.conf'
+      subPath: server.conf
+    - name: nginx-config
+      mountPath: '/etc/nginx/conf.d/extensions/location.conf'
+      subPath: location.conf
   route:
     enabled: true
     rewriteTarget: /
