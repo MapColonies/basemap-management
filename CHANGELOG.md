@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.8](https://github.com/MapColonies/basemap-management/compare/v1.2.7...v1.2.8) (2026-12-23)
+
+
+### Bug Fixes
+
+* nginx stripping token before upstreaming to bmm ([#106](https://github.com/MapColonies/basemap-management/issues/106)) ([9b00f36](https://github.com/MapColonies/basemap-management/commit/9b00f367f4fa49606688568edbb633742d8a5842))
+
 ## [1.2.7](https://github.com/MapColonies/basemap-management/compare/v1.2.6...v1.2.7) (2026-12-23)
 
 
