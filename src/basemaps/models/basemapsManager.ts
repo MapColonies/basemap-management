@@ -20,6 +20,8 @@ import {
   type RasterUniqueness,
 } from './types';
 
+const BASEMAP_NOT_FOUND_MESSAGE = 'the basemap was not found; it may have been deleted';
+
 @injectable()
 class BasemapsManager {
   private writeQueue: Promise<unknown> = Promise.resolve();
@@ -54,7 +56,13 @@ class BasemapsManager {
     const id = generateBasemapId(input.layers);
 
     const created = await this.mutate((basemaps, rawEntries) => {
-      assertIdIsFree(rawEntries, id);
+      const existing = findEntryById(rawEntries, id);
+      if (existing !== undefined) {
+        this.logger.warn({ msg: 'refused to create a basemap whose layer sources match an existing basemap', basemapId: id });
+        throw new ConflictError(
+          `${describeBasemap(existing, 'a basemap')} already has the same set of layer sources; update that basemap instead of creating a duplicate`
+        );
+      }
       const persisted: PersistedBasemap = {
         id,
         name: input.name,
@@ -78,14 +86,20 @@ class BasemapsManager {
 
     const updated = await this.mutate((basemaps, rawEntries) => {
       assertUnambiguousId(rawEntries, id);
-      if (!basemaps.some((candidate) => candidate.id === id)) {
-        throw new NotFoundError(`basemap "${id}" was not found`);
+      const target = basemaps.find((candidate) => candidate.id === id);
+      if (!target) {
+        this.logger.warn({ msg: 'basemap to update was not found', basemapId: id });
+        throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
       }
-      if (nextId !== id) {
-        assertIdIsFree(
-          rawEntries.filter((entry) => (entry as { id?: unknown } | null)?.id !== id),
-          nextId,
-          `another basemap already has the set of layer sources this update would give basemap "${id}" (id "${nextId}"); basemap ids are derived from their layers, so edit or delete that basemap first`
+      const occupant = nextId === id ? undefined : findEntryById(rawEntries, nextId);
+      if (occupant !== undefined) {
+        this.logger.warn({
+          msg: 'refused to update a basemap to layer sources that another basemap has',
+          basemapId: id,
+          conflictingBasemapId: nextId,
+        });
+        throw new ConflictError(
+          `${describeBasemap(occupant, 'another basemap')} already has the set of layer sources this update would give ${describeBasemap(target, 'this basemap')}; edit or delete that basemap first`
         );
       }
       const merged = basemaps.map((candidate) =>
@@ -103,10 +117,14 @@ class BasemapsManager {
       assertUnambiguousId(rawEntries, id);
       const target = basemaps.find((candidate) => candidate.id === id);
       if (!target) {
-        throw new NotFoundError(`basemap "${id}" was not found`);
+        this.logger.warn({ msg: 'basemap to delete was not found', basemapId: id });
+        throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
       }
       if (target.isCurrent) {
-        throw new ConflictError(`basemap "${id}" is the current default basemap and cannot be deleted; make another basemap the default first`);
+        this.logger.warn({ msg: 'refused to delete the current default basemap', basemapId: id });
+        throw new ConflictError(
+          `${describeBasemap(target, 'this basemap')} is the current default basemap and cannot be deleted; make another basemap the default first`
+        );
       }
       return { next: basemaps.filter((candidate) => candidate.id !== id), result: undefined };
     });
@@ -126,7 +144,8 @@ class BasemapsManager {
     if (invalidIds.has(id)) {
       throw new CorruptPersistedDataError(`basemap "${id}" could not be loaded`);
     }
-    throw new NotFoundError(`basemap "${id}" was not found`);
+    this.logger.warn({ msg: 'basemap was not found', basemapId: id });
+    throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
   }
 
   private async toOutput(basemap: PersistedBasemap, resolve: SourceResolver = this.resolver.createScope()): Promise<Basemap> {
@@ -204,14 +223,13 @@ function toPersistedLayer({ id, order, opacity, shouldBeUsedInModelDraping, sour
   return { id, order, opacity, shouldBeUsedInModelDraping, source: persistedSource };
 }
 
-function assertIdIsFree(
-  rawEntries: readonly unknown[],
-  id: string,
-  message = `a basemap with the same set of layer sources already exists (id "${id}"); basemap ids are derived from their layers, so update that basemap instead of creating a duplicate`
-): void {
-  if (rawEntries.some((entry) => (entry as { id?: unknown } | null)?.id === id)) {
-    throw new ConflictError(message);
-  }
+function findEntryById(rawEntries: readonly unknown[], id: string): unknown {
+  return rawEntries.find((entry) => (entry as { id?: unknown } | null)?.id === id);
+}
+
+function describeBasemap(entry: unknown, fallback: string): string {
+  const name = (entry as { name?: unknown } | null)?.name;
+  return typeof name === 'string' && name.trim() !== '' ? `basemap "${name}"` : fallback;
 }
 
 function assertUnambiguousId(rawEntries: readonly unknown[], id: string): void {
@@ -235,9 +253,9 @@ function getOrThrow(basemaps: PersistedBasemap[], id: string): PersistedBasemap 
   const basemap = basemaps.find((candidate) => candidate.id === id);
   /* istanbul ignore next -- defensive: `id` was just inserted/confirmed present by the caller */
   if (!basemap) {
-    throw new NotFoundError(`basemap "${id}" was not found`);
+    throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
   }
   return basemap;
 }
 
-export { BasemapsManager };
+export { BasemapsManager, BASEMAP_NOT_FOUND_MESSAGE };

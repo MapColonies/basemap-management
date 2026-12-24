@@ -6,7 +6,7 @@ import { basemapExportFileName } from '../packaging/exportFileName';
 import { thumbnailExtension } from '../packaging/thumbnailMediaType';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
-import { BasemapsManager } from './basemapsManager';
+import { BASEMAP_NOT_FOUND_MESSAGE, BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
 import type { Basemap, BasemapLayerInput, BasemapLayerOutput, PortableBasemap } from './types';
 
@@ -29,7 +29,8 @@ export class BasemapImportExportManager {
     const basemaps = await this.basemapsManager.listPersisted();
     const basemap = basemaps.find((candidate) => candidate.id === basemapId);
     if (!basemap) {
-      throw new NotFoundError(`basemap "${basemapId}" was not found`);
+      this.logger.warn({ msg: 'basemap to export was not found', basemapId });
+      throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
     }
 
     const thumbnailResponse = await fetch(basemap.thumbnail.url).catch((error: unknown) => {

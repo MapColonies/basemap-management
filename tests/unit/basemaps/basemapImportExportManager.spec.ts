@@ -1,11 +1,11 @@
-import { jsLogger } from '@map-colonies/js-logger';
+import { jsLogger, type Logger } from '@map-colonies/js-logger';
 import { describe, beforeEach, it, expect, vi } from 'vitest';
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
 import { Status } from '@src/basemaps/models/types';
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
 import { BasemapImportExportManager, type BasemapExportPackage } from '@src/basemaps/models/basemapImportExportManager';
-import { BasemapsManager } from '@src/basemaps/models/basemapsManager';
+import { BASEMAP_NOT_FOUND_MESSAGE, BasemapsManager } from '@src/basemaps/models/basemapsManager';
 import { writeBasemapPackage } from '@src/basemaps/packaging/basemapPackageWriter';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
 import type { IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
@@ -38,6 +38,7 @@ describe('BasemapImportExportManager', () => {
   let basemapsManager: BasemapsManager;
   let rasterCatalogClient: IRasterCatalogClient;
   let manager: BasemapImportExportManager;
+  let resolver: CatalogResourceResolver;
   let existingBasemap: Basemap;
 
   beforeEach(async () => {
@@ -49,7 +50,7 @@ describe('BasemapImportExportManager', () => {
       ),
     };
     const mapServerClient: IMapServerCapabilitiesClient = { getCapabilities: async () => Promise.resolve([CAPABILITY]) };
-    const resolver = new CatalogResourceResolver(rasterCatalogClient, mapServerClient, logger);
+    resolver = new CatalogResourceResolver(rasterCatalogClient, mapServerClient, logger);
     basemapsManager = new BasemapsManager(new InMemoryConfigServerClient(), resolver, logger);
     manager = new BasemapImportExportManager(basemapsManager, resolver, logger);
 
@@ -276,8 +277,12 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('should throw NotFoundError for an unknown basemap id', async () => {
-      await expect(manager.exportBasemap('missing-id')).rejects.toMatchObject({ statusCode: 404 });
+    it('should throw NotFoundError for an unknown basemap id, without the id in the message but with it in the log', async () => {
+      const warn = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn } as unknown as Logger);
+
+      await expect(loggingManager.exportBasemap('missing-id')).rejects.toMatchObject({ statusCode: 404, message: BASEMAP_NOT_FOUND_MESSAGE });
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: 'missing-id' }));
     });
 
     it('should throw UpstreamServiceError when the thumbnail cannot be fetched (network failure)', async () => {
