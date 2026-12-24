@@ -3,7 +3,7 @@ import { describe, beforeEach, it, expect, vi, type MockInstance } from 'vitest'
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
 import { generateBasemapId } from '@map-colonies/app-shared/node';
-import { BasemapsManager } from '@src/basemaps/models/basemapsManager';
+import { BASEMAP_NOT_FOUND_MESSAGE, BasemapsManager } from '@src/basemaps/models/basemapsManager';
 import type { IConfigServerClient } from '@src/clients/configServer/configServerClient';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
@@ -61,11 +61,13 @@ describe('BasemapsManager', () => {
   let configServerClient: InMemoryConfigServerClient;
   let saveSpy: MockInstance<IConfigServerClient['save']>;
   let manager: BasemapsManager;
+  let managerLogger: Logger;
 
   beforeEach(async () => {
     configServerClient = new InMemoryConfigServerClient();
     saveSpy = vi.spyOn(configServerClient, 'save');
-    manager = new BasemapsManager(configServerClient, await workingResolver(), await jsLogger({ enabled: false }));
+    managerLogger = fakeLogger();
+    manager = new BasemapsManager(configServerClient, await workingResolver(), managerLogger);
   });
 
   describe('#create', () => {
@@ -181,8 +183,9 @@ describe('BasemapsManager', () => {
       expect(updated.name).toBe('Renamed');
     });
 
-    it('should throw NotFoundError for an unknown id', async () => {
-      await expect(manager.update('missing-id', writeInput())).rejects.toMatchObject({ statusCode: 404 });
+    it('should throw NotFoundError for an unknown id, without the id in the message but with it in the log', async () => {
+      await expect(manager.update('missing-id', writeInput())).rejects.toMatchObject({ statusCode: 404, message: BASEMAP_NOT_FOUND_MESSAGE });
+      expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: 'missing-id' }));
     });
   });
 
@@ -292,9 +295,10 @@ describe('BasemapsManager', () => {
       await expect(manager.list()).resolves.toHaveLength(0);
     });
 
-    it('should throw NotFoundError for an unknown id', async () => {
-      await expect(manager.remove('missing-id')).rejects.toMatchObject({ statusCode: 404 });
+    it('should throw NotFoundError for an unknown id, without the id in the message but with it in the log', async () => {
+      await expect(manager.remove('missing-id')).rejects.toMatchObject({ statusCode: 404, message: BASEMAP_NOT_FOUND_MESSAGE });
       expect(saveSpy).not.toHaveBeenCalled();
+      expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: 'missing-id' }));
     });
 
     it('should delete the preview role owner without reassigning roles', async () => {
@@ -313,15 +317,16 @@ describe('BasemapsManager', () => {
       { isCurrent: true, isForPreview: false },
       { isCurrent: true, isForPreview: true },
     ])('should refuse to delete the current default basemap with 409, changing nothing: %j', async (roles) => {
-      const current = await manager.create(writeInput(roles));
+      const current = await manager.create(writeInput({ ...roles, name: 'Current Map' }));
       await manager.create(writeInput());
       const before = structuredClone(configServerClient.document);
       saveSpy.mockClear();
 
       await expect(manager.remove(current.id)).rejects.toMatchObject({
         statusCode: 409,
-        message: expect.stringContaining('current default basemap') as unknown,
+        message: 'basemap "Current Map" is the current default basemap and cannot be deleted; make another basemap the default first',
       });
+      expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: current.id }));
 
       expect(configServerClient.document).toEqual(before);
       expect(saveSpy).not.toHaveBeenCalled();
@@ -358,8 +363,9 @@ describe('BasemapsManager', () => {
   });
 
   describe('#getById / #list', () => {
-    it('should throw NotFoundError when the basemap does not exist', async () => {
-      await expect(manager.getById('missing-id')).rejects.toMatchObject({ statusCode: 404 });
+    it('should throw NotFoundError when the basemap does not exist, without the id in the message but with it in the log', async () => {
+      await expect(manager.getById('missing-id')).rejects.toMatchObject({ statusCode: 404, message: BASEMAP_NOT_FOUND_MESSAGE });
+      expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: 'missing-id' }));
     });
 
     it('should list every persisted basemap', async () => {
@@ -483,9 +489,10 @@ describe('BasemapsManager', () => {
 
       await expect(manager.create(writeInput({ name: 'Duplicate', layers }))).rejects.toMatchObject({
         statusCode: 409,
-        message: `a basemap with the same set of layer sources already exists (id "${created.id}"); basemap ids are derived from their layers, so update that basemap instead of creating a duplicate`,
+        message: 'basemap "Original" already has the same set of layer sources; update that basemap instead of creating a duplicate',
       });
       expect(saveSpy).not.toHaveBeenCalled();
+      expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: created.id }));
       await expect(manager.getById(created.id)).resolves.toMatchObject({ name: 'Original' });
     });
 
@@ -597,10 +604,41 @@ describe('BasemapsManager', () => {
 
       await expect(manager.update(target.id, writeInput({ name: 'Target', layers: occupiedLayers }))).rejects.toMatchObject({
         statusCode: 409,
-        message: `another basemap already has the set of layer sources this update would give basemap "${target.id}" (id "${occupant.id}"); basemap ids are derived from their layers, so edit or delete that basemap first`,
+        message: 'basemap "Occupant" already has the set of layer sources this update would give basemap "Target"; edit or delete that basemap first',
       });
       expect(saveSpy).not.toHaveBeenCalled();
       expect(configServerClient.document).toEqual(before);
+      expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: target.id, conflictingBasemapId: occupant.id }));
+    });
+
+    it('should name the basemaps by their stored names, quotes, HTML and Hebrew included, verbatim', async () => {
+      const occupantName = `מפה "ראשית" <b>&amp;</b> 'x'`;
+      const targetName = `<img src=x onerror="alert(1)"> יעד`;
+      const occupiedLayers = [distinctLayer()];
+      await manager.create(writeInput({ name: occupantName, layers: occupiedLayers }));
+      const target = await manager.create(writeInput({ name: targetName, layers: [distinctLayer()] }));
+
+      await expect(manager.update(target.id, writeInput({ name: 'Renamed', layers: occupiedLayers }))).rejects.toMatchObject({
+        statusCode: 409,
+        message: `basemap "${occupantName}" already has the set of layer sources this update would give basemap "${targetName}"; edit or delete that basemap first`,
+      });
+    });
+
+    it('should fall back to a generic description, never the id, when the conflicting stored entry has no name', async () => {
+      const occupiedLayers = [distinctLayer()];
+      const occupant = await manager.create(writeInput({ name: 'Occupant', layers: occupiedLayers }));
+      const target = await manager.create(writeInput({ name: 'Target', layers: [distinctLayer()] }));
+      configServerClient.document.basemaps = configServerClient.document.basemaps.map((entry) =>
+        (entry as { id: string }).id === occupant.id ? { id: occupant.id } : entry
+      );
+
+      const failure = manager.update(target.id, writeInput({ name: 'Target', layers: occupiedLayers }));
+
+      await expect(failure).rejects.toMatchObject({
+        statusCode: 409,
+        message: 'another basemap already has the set of layer sources this update would give basemap "Target"; edit or delete that basemap first',
+      });
+      await expect(failure).rejects.not.toMatchObject({ message: expect.stringContaining(occupant.id) as unknown });
     });
 
     it('should reject the loser of a concurrent create and update that claim the same id', async () => {

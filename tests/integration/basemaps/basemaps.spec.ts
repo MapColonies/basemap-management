@@ -246,7 +246,8 @@ describe('basemaps', () => {
 
       expect(response).toSatisfyApiSpec();
       expect(response.status).toBe(httpStatusCodes.CONFLICT);
-      expect((response.body as { message: string }).message).toContain(`already exists (id "${firstId}")`);
+      expect((response.body as { message: string }).message).toContain('already has the same set of layer sources');
+      expect((response.body as { message: string }).message).not.toContain(firstId);
 
       const refreshed = await requestSender.getBasemap({ pathParams: { basemapId: firstId } });
 
@@ -293,7 +294,8 @@ describe('basemaps', () => {
       });
 
       expect(response.status).toBe(httpStatusCodes.CONFLICT);
-      expect((response.body as { message: string }).message).toContain((occupant.body as { id: string }).id);
+      expect((response.body as { message: string }).message).toContain('basemap "Occupant" already has the set of layer sources');
+      expect((response.body as { message: string }).message).not.toContain((occupant.body as { id: string }).id);
       expect(configServerClient.document).toEqual(before);
     });
 
