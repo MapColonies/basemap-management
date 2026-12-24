@@ -82,7 +82,7 @@ env:
   configName: basemap-management
   configVersion: latest
   configOfflineMode: true
-  opentelemetryLoggingEnabled: true
+  opentelemetryLoggingEnabled: false
   otlpLoggerEndpointUrl: http://localhost:4317
   basemapsConfigName: basemaps
   basemapsConfigSchemaId: https://mapcolonies.com/common/basemaps/v1
