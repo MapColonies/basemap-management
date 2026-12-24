@@ -15,8 +15,8 @@
   ACCESS_TOKEN_ATTRIBUTE_NAME: {{ quote .Values.env.accessToken.attributeName }}
   ACCESS_TOKEN_INJECTION_TYPE: {{ quote .Values.env.accessToken.injectionType }}
   ACCESS_TOKEN_TOKEN_VALUE: {{ quote .Values.env.accessToken.tokenValue }}
-  OPENTELEMETRY_LOGGING_ENABLED: {{ quote .Values.env.opentelemetryLoggingEnabled }}
   {{- if .Values.env.opentelemetryLoggingEnabled }}
+  OPENTELEMETRY_LOGGING_ENABLED: {{ quote .Values.env.opentelemetryLoggingEnabled }}
   OTLP_LOGGER_ENDPOINT_URL: {{ quote .Values.env.otlpLoggerEndpointUrl }}
   {{- end }}
   CONFIG_BASEMAPS_NAME: {{ quote .Values.env.basemapsConfigName }}
