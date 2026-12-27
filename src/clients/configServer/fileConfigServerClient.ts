@@ -86,7 +86,7 @@ export class FileConfigServerClient implements IConfigServerClient {
     if (existsSync(filePath)) {
       this.state = readStateFromDisk(filePath);
       this.logger.info({
-        msg: 'basemap fallback storage: loaded existing persisted file, fallback.basemaps is ignored',
+        msg: 'Basemap fallback storage: loaded existing persisted file, fallback.basemaps is ignored',
         filePath,
         version: this.state.version,
         basemapCount: this.state.basemaps.length,
@@ -95,7 +95,7 @@ export class FileConfigServerClient implements IConfigServerClient {
       this.state = { version: 1, basemaps: structuredClone([...seedBasemaps]) };
       writeStateAtomically(filePath, this.state);
       this.logger.info({
-        msg: 'basemap fallback storage: no persisted file found, initialized from fallback.basemaps',
+        msg: 'Basemap fallback storage: no persisted file found, initialized from fallback.basemaps',
         filePath,
         basemapCount: this.state.basemaps.length,
       });
@@ -108,7 +108,7 @@ export class FileConfigServerClient implements IConfigServerClient {
 
   public async save(document: IRawConfigServerDocument, baseVersion: number | undefined): Promise<{ version: number }> {
     if (baseVersion !== this.state.version) {
-      return Promise.reject(new UpstreamServiceError(`stale write: expected base version ${String(this.state.version)}, got ${String(baseVersion)}`));
+      return Promise.reject(new UpstreamServiceError(`Stale write: expected base version ${String(this.state.version)}, got ${String(baseVersion)}`));
     }
     const nextState: IPersistedFileState = { version: this.state.version + 1, basemaps: structuredClone(document.basemaps) };
     writeStateAtomically(this.filePath, nextState);

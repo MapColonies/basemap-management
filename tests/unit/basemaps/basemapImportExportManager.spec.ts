@@ -224,7 +224,7 @@ describe('BasemapImportExportManager', () => {
 
       await expect(manager.exportBasemap(basemap.id)).rejects.toMatchObject({
         statusCode: 502,
-        message: expect.stringMatching(/cannot tell the image format of the thumbnail/) as unknown,
+        message: 'cannot tell the image format of the thumbnail of basemap "Undescribable thumbnail"',
       });
 
       vi.unstubAllGlobals();
@@ -279,30 +279,61 @@ describe('BasemapImportExportManager', () => {
 
     it('should throw NotFoundError for an unknown basemap id, without the id in the message but with it in the log', async () => {
       const warn = vi.fn();
-      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn } as unknown as Logger);
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn, info: vi.fn() } as unknown as Logger);
 
       await expect(loggingManager.exportBasemap('missing-id')).rejects.toMatchObject({ statusCode: 404, message: BASEMAP_NOT_FOUND_MESSAGE });
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: 'missing-id' }));
     });
 
-    it('should throw UpstreamServiceError when the thumbnail cannot be fetched (network failure)', async () => {
+    it('should throw UpstreamServiceError naming the basemap when the thumbnail cannot be fetched (network failure), logging the id and cause', async () => {
+      const warn = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn, info: vi.fn() } as unknown as Logger);
+      const cause = new Error('ECONNREFUSED');
       vi.stubGlobal(
         'fetch',
-        vi.fn(async () => Promise.reject(new Error('ECONNREFUSED')))
+        vi.fn(async () => Promise.reject(cause))
       );
 
-      await expect(manager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({ statusCode: 502 });
+      await expect(loggingManager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({
+        statusCode: 502,
+        message: 'failed to retrieve the thumbnail of basemap "Existing Current"',
+      });
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: existingBasemap.id, err: cause }));
 
       vi.unstubAllGlobals();
     });
 
-    it('should throw UpstreamServiceError when the thumbnail fetch returns a non-ok status', async () => {
+    it('should throw UpstreamServiceError naming the basemap when the thumbnail fetch returns a non-ok status, logging the id and status', async () => {
+      const warn = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn, info: vi.fn() } as unknown as Logger);
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.resolve(new Response(null, { status: 404 })))
       );
 
-      await expect(manager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({ statusCode: 502 });
+      await expect(loggingManager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({
+        statusCode: 502,
+        message: 'failed to retrieve the thumbnail of basemap "Existing Current"',
+      });
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: existingBasemap.id, status: 404 }));
+
+      vi.unstubAllGlobals();
+    });
+
+    it('should log the start and the completion of an export with the basemap id and name', async () => {
+      const info = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn: vi.fn(), info } as unknown as Logger);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(buildImageBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
+      );
+
+      await loggingManager.exportBasemap(existingBasemap.id);
+
+      expect(info).toHaveBeenCalledWith({ msg: 'exporting basemap', basemapId: existingBasemap.id });
+      expect(info).toHaveBeenCalledWith(
+        expect.objectContaining({ msg: 'basemap exported', basemapId: existingBasemap.id, name: 'Existing Current' })
+      );
 
       vi.unstubAllGlobals();
     });

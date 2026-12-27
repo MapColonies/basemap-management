@@ -60,7 +60,7 @@ export class HttpConfigServerClient implements IConfigServerClient {
     });
 
     if (response.status === HTTP_NOT_FOUND) {
-      this.logger.info({ msg: 'no basemaps document exists yet in config-server, starting from an empty list', configName: this.configName });
+      this.logger.info({ msg: 'No basemaps document exists yet in config-server, starting from an empty list', configName: this.configName });
       return { document: { basemaps: [] }, version: undefined };
     }
     if (!response.ok) {
@@ -90,7 +90,7 @@ export class HttpConfigServerClient implements IConfigServerClient {
 
     if (response.status === HTTP_CONFLICT) {
       throw new ConflictError(
-        `the "${this.configName}" document changed while this request was being handled (version ${requestVersion} is no longer the latest) - retry the request`
+        `The "${this.configName}" document changed while this request was being handled (version ${requestVersion} is no longer the latest) - retry the request`
       );
     }
     if (!response.ok) {

@@ -43,7 +43,7 @@ export class BasemapsController {
       const created = await this.manager.create(toWriteInput(req.body));
       return res.status(httpStatus.CREATED).json(toApiBasemap(created));
     } catch (error) {
-      this.logger.error({ msg: 'failed to create basemap', err: error });
+      this.logger.error({ msg: 'failed to create basemap', name: req.body.name, err: error });
       return next(error);
     }
   };
@@ -53,7 +53,7 @@ export class BasemapsController {
       const updated = await this.manager.update(req.params.basemapId, toWriteInput(req.body));
       return res.status(httpStatus.OK).json(toApiBasemap(updated));
     } catch (error) {
-      this.logger.error({ msg: 'failed to update basemap', basemapId: req.params.basemapId, err: error });
+      this.logger.error({ msg: 'failed to update basemap', basemapId: req.params.basemapId, name: req.body.name, err: error });
       return next(error);
     }
   };
