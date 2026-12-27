@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.10](https://github.com/MapColonies/basemap-management/compare/v1.2.9...v1.2.10) (2026-12-27)
+
+
+### Bug Fixes
+
+* error messages should show name instead of id (MAPCO-13246) ([#110](https://github.com/MapColonies/basemap-management/issues/110)) ([c2a294e](https://github.com/MapColonies/basemap-management/commit/c2a294ec3c683b18adf8d10589340748e25945e8))
+
 ## [1.2.9](https://github.com/MapColonies/basemap-management/compare/v1.2.8...v1.2.9) (2026-12-24)
 
 
