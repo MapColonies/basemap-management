@@ -226,8 +226,8 @@ class BasemapsManager {
       ],
     });
     const problems = [
-      ...(collectionConflicts.length > 0 ? ['the stored basemaps conflict with each other'] : []),
-      ...layerConflicts.map(({ basemap }) => `basemap "${basemap.name}" has conflicting layers`),
+      ...(collectionConflicts.length > 0 ? ['The stored basemaps conflict with each other'] : []),
+      ...layerConflicts.map(({ basemap }) => `Basemap "${basemap.name}" has conflicting layers`),
     ];
     throw new CorruptPersistedDataError(`The basemaps could not be saved because the stored data is inconsistent: ${problems.join('; ')}`);
   }
