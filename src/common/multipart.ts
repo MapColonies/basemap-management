@@ -19,7 +19,7 @@ export function getUploadedFile(
   const files = Array.isArray(req.files) ? req.files : (req.files?.[fieldName] ?? []);
   const file = files.find((candidate) => candidate.fieldname === fieldName);
   if (!file) {
-    throw new ValidationError(`missing required multipart field "${fieldName}"`);
+    throw new ValidationError(`Missing required multipart field "${fieldName}"`);
   }
   return file;
 }

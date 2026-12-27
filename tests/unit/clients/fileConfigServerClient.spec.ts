@@ -134,7 +134,7 @@ describe('FileConfigServerClient', () => {
       // Make the directory read-only so the atomic rename of the write fails; the original file must survive untouched.
       chmodSync(tempDir, 0o500);
       try {
-        await expect(client.save({ basemaps: [{ id: 'b' }] }, 1)).rejects.toThrow(/failed to persist/);
+        await expect(client.save({ basemaps: [{ id: 'b' }] }, 1)).rejects.toThrow(/Failed to persist/);
       } finally {
         chmodSync(tempDir, 0o700);
       }

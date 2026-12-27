@@ -49,14 +49,14 @@ function parseStrictBoolean(name: string, value: string | undefined): boolean {
   if (value === 'true') {
     return true;
   }
-  throw new Error(`invalid ${name} environment value "${value}" - expected "true" or "false"`);
+  throw new Error(`Invalid ${name} environment value "${value}" - expected "true" or "false"`);
 }
 
 function getBasemapManagementEnv(config: Pick<ConfigType, 'getAll'>): IBasemapManagementEnv {
   const result = basemapManagementConfigSchema.safeParse(config.getAll());
   if (!result.success) {
     const details = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
-    throw new Error(`invalid basemap-management configuration - ${details}`);
+    throw new Error(`Invalid basemap-management configuration - ${details}`);
   }
   return {
     ...result.data,

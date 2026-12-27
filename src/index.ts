@@ -16,7 +16,7 @@ void getApp()
     const server = createTerminus(createServer(app), { healthChecks: { '/liveness': stubHealthCheck }, onSignal: container.resolve('onSignal') });
 
     server.listen(port, () => {
-      logger.info(`app started on port ${port}`);
+      logger.info(`App started on port ${port}`);
     });
   })
   .catch((error: Error) => {

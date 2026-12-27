@@ -24,7 +24,7 @@ export function tracingFactory(options: ConstructorParameters<typeof Tracing>[0]
 
 export function getTracing(): Tracing {
   if (!tracing) {
-    throw new Error('tracing not initialized');
+    throw new Error('Tracing not initialized');
   }
   return tracing;
 }

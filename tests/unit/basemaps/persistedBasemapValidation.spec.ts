@@ -48,7 +48,7 @@ describe('splitPersistedBasemaps', () => {
     expect(valid.map((basemap) => basemap.id)).toEqual(['good']);
     expect(invalidRaw).toEqual([bad]);
     expect(invalidIds.has('bad-id')).toBe(true);
-    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'skipping invalid persisted basemap entry', basemapId: 'bad-id' }));
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'Skipping invalid persisted basemap entry', basemapId: 'bad-id' }));
 
     const [[loggedArg]] = vi.mocked(logger.warn).mock.calls as [[{ issues: unknown[] }]];
 
@@ -110,7 +110,7 @@ describe('splitPersistedBasemaps', () => {
     expect(valid.map((basemap) => basemap.id)).toEqual(['good']);
     expect(invalidRaw).toEqual([legacy]);
     expect(invalidIds.has('legacy')).toBe(true);
-    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'skipping invalid persisted basemap entry', basemapId: 'legacy' }));
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'Skipping invalid persisted basemap entry', basemapId: 'legacy' }));
   });
 
   it('should preserve multiple invalid entries independently, each logged once', () => {

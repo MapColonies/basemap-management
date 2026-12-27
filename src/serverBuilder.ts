@@ -33,8 +33,8 @@ function rejectOversizedMultipartBody(maxFileSizeBytes: number, logger: Logger) 
       return;
     }
 
-    logger.warn({ msg: 'refused an upload on its declared length', declaredLength, maxFileSizeBytes });
-    res.status(httpStatus.REQUEST_TOO_LONG).json({ message: `the uploaded file exceeds the maximum allowed size of ${maxFileSizeBytes} bytes` });
+    logger.warn({ msg: 'Refused an upload on its declared length', declaredLength, maxFileSizeBytes });
+    res.status(httpStatus.REQUEST_TOO_LONG).json({ message: `The uploaded file exceeds the maximum allowed size of ${maxFileSizeBytes} bytes` });
   };
 }
 

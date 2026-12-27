@@ -24,7 +24,7 @@ function isPersistedFileState(value: unknown): value is IPersistedFileState {
 function assertDirectoryWritable(dir: string): void {
   if (!existsSync(dir)) {
     throw new Error(
-      `basemap fallback storage directory "${dir}" does not exist - mount a writable, persistent volume there before enabling FALLBACK_MODE`
+      `Basemap fallback storage directory "${dir}" does not exist - mount a writable, persistent volume there before enabling FALLBACK_MODE`
     );
   }
   const probe = join(dir, `.write-test-${randomUUID()}`);
@@ -32,7 +32,7 @@ function assertDirectoryWritable(dir: string): void {
     writeFileSync(probe, '');
     unlinkSync(probe);
   } catch (error) {
-    throw new Error(`basemap fallback storage directory "${dir}" is not writable: ${String(error)}`, { cause: error });
+    throw new Error(`Basemap fallback storage directory "${dir}" is not writable: ${String(error)}`, { cause: error });
   }
 }
 
@@ -41,18 +41,18 @@ function readStateFromDisk(filePath: string): IPersistedFileState {
   try {
     raw = readFileSync(filePath, 'utf8');
   } catch (error) {
-    throw new Error(`failed to read basemap fallback storage file "${filePath}": ${String(error)}`, { cause: error });
+    throw new Error(`Failed to read basemap fallback storage file "${filePath}": ${String(error)}`, { cause: error });
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    throw new Error(`basemap fallback storage file "${filePath}" is corrupted (invalid JSON): ${String(error)}`, { cause: error });
+    throw new Error(`Basemap fallback storage file "${filePath}" is corrupted (invalid JSON): ${String(error)}`, { cause: error });
   }
 
   if (!isPersistedFileState(parsed)) {
-    throw new Error(`basemap fallback storage file "${filePath}" is corrupted (expected { version: number, basemaps: array })`);
+    throw new Error(`Basemap fallback storage file "${filePath}" is corrupted (expected { version: number, basemaps: array })`);
   }
   return parsed;
 }
@@ -68,7 +68,7 @@ function writeStateAtomically(filePath: string, state: IPersistedFileState): voi
     } catch {
       // best effort cleanup: the original write already failed, so a leftover temp file must not mask that error
     }
-    throw new UpstreamServiceError(`failed to persist basemap fallback storage file "${filePath}": ${String(error)}`);
+    throw new UpstreamServiceError(`Failed to persist basemap fallback storage file "${filePath}": ${String(error)}`);
   }
 }
 

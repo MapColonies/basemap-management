@@ -102,7 +102,7 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
 
     const rawMatches = extractRawRecords(response);
     if (rawMatches.length === 0) {
-      this.logger.debug({ msg: 'no raster catalog record matched productId/productType', ...logContext });
+      this.logger.debug({ msg: 'No raster catalog record matched productId/productType', ...logContext });
       return null;
     }
 
@@ -110,19 +110,19 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
     try {
       records = transformRecordsToEntity<LayerRasterRecord>(rawMatches, PYCSW_KEYS, mcCswFieldRules);
     } catch (error) {
-      this.logger.error({ msg: 'failed to map raster catalog record from PyCSW - returned as unresolved', err: String(error), ...logContext });
+      this.logger.error({ msg: 'Failed to map raster catalog record from PyCSW - returned as unresolved', err: String(error), ...logContext });
       return null;
     }
 
     const validRecords = records.filter(isValidRasterRecord);
     if (validRecords.length === 0) {
-      this.logger.error({ msg: 'raster catalog record is missing required fields (id/links) - returned as unresolved', ...logContext });
+      this.logger.error({ msg: 'Raster catalog record is missing required fields (id/links) - returned as unresolved', ...logContext });
       return null;
     }
 
     if (validRecords.length > 1) {
       this.logger.warn({
-        msg: 'multiple raster catalog records matched productId/productType - selected the highest productVersion',
+        msg: 'Multiple raster catalog records matched productId/productType - selected the highest productVersion',
         matchedVersions: validRecords.map((record) => record.productVersion ?? null),
         ...logContext,
       });

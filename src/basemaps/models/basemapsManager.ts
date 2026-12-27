@@ -61,7 +61,7 @@ class BasemapsManager {
     const created = await this.mutate(({ valid: basemaps, invalidIds }) => {
       const existing = basemaps.find((candidate) => candidate.id === id);
       if (existing !== undefined || invalidIds.has(id)) {
-        this.logger.warn({ msg: 'refused to create a basemap whose layer sources match an existing basemap', basemapId: id });
+        this.logger.warn({ msg: 'Refused to create a basemap whose layer sources match an existing basemap', basemapId: id });
         throw new ConflictError(
           `${describeBasemap(existing, 'A basemap')} already has the same set of layer sources. Update that basemap instead of creating a duplicate`
         );
