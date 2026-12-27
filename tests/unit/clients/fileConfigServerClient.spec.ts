@@ -121,7 +121,7 @@ describe('FileConfigServerClient', () => {
       const client = await newClient([{ id: 'a' }]);
       const before = readFileSync(storagePath, 'utf8');
 
-      await expect(client.save({ basemaps: [{ id: 'b' }] }, 999)).rejects.toThrow(/stale write/);
+      await expect(client.save({ basemaps: [{ id: 'b' }] }, 999)).rejects.toThrow(/Stale write/);
 
       await expect(client.getLatest()).resolves.toEqual({ document: { basemaps: [{ id: 'a' }] }, version: 1 });
       expect(readFileSync(storagePath, 'utf8')).toBe(before);

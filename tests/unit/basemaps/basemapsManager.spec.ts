@@ -181,16 +181,16 @@ describe('BasemapsManager', () => {
       const created = await loggingManager.create(writeInput({ name: 'Logged', isCurrent: false, layers }));
       await loggingManager.update(created.id, writeInput({ name: 'Logged', isCurrent: true, layers }));
 
-      expect(logger.info).toHaveBeenCalledWith({ msg: 'creating basemap', name: 'Logged' });
-      expect(logger.info).toHaveBeenCalledWith({ msg: 'basemap created', basemapId: created.id, name: 'Logged' });
+      expect(logger.info).toHaveBeenCalledWith({ msg: 'Creating basemap', name: 'Logged' });
+      expect(logger.info).toHaveBeenCalledWith({ msg: 'Basemap created', basemapId: created.id, name: 'Logged' });
       expect(logger.info).toHaveBeenCalledWith({
-        msg: 'updating basemap',
+        msg: 'Updating basemap',
         basemapId: created.id,
         name: 'Logged',
         isCurrent: true,
         isForPreview: false,
       });
-      expect(logger.info).toHaveBeenCalledWith({ msg: 'basemap updated', basemapId: created.id, name: 'Logged' });
+      expect(logger.info).toHaveBeenCalledWith({ msg: 'Basemap updated', basemapId: created.id, name: 'Logged' });
     });
 
     it('should not log a create as completed when saving it fails', async () => {
@@ -200,7 +200,7 @@ describe('BasemapsManager', () => {
 
       await expect(loggingManager.create(writeInput())).rejects.toThrow('persistence unavailable');
 
-      expect(logger.info).not.toHaveBeenCalledWith(expect.objectContaining({ msg: 'basemap created' }));
+      expect(logger.info).not.toHaveBeenCalledWith(expect.objectContaining({ msg: 'Basemap created' }));
     });
   });
 
@@ -356,7 +356,7 @@ describe('BasemapsManager', () => {
 
       await expect(manager.remove(current.id)).rejects.toMatchObject({
         statusCode: 409,
-        message: 'basemap "Current Map" is the current default basemap and cannot be deleted. Make another basemap the default first',
+        message: 'Basemap "Current Map" is the current default basemap and cannot be deleted. Make another basemap the default first',
       });
       expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: current.id }));
 
@@ -385,12 +385,12 @@ describe('BasemapsManager', () => {
       await expect(loggingManager.remove(owner.id)).rejects.toThrow('persistence unavailable');
 
       expect(configServerClient.document).toEqual(before);
-      expect(logger.info).not.toHaveBeenCalledWith(expect.objectContaining({ msg: 'basemap deleted' }));
+      expect(logger.info).not.toHaveBeenCalledWith(expect.objectContaining({ msg: 'Basemap deleted' }));
 
       await loggingManager.remove(owner.id);
 
       expect(configServerClient.document.basemaps).toEqual([]);
-      expect(logger.info).toHaveBeenCalledWith({ msg: 'basemap deleted', basemapId: owner.id, name: owner.name });
+      expect(logger.info).toHaveBeenCalledWith({ msg: 'Basemap deleted', basemapId: owner.id, name: owner.name });
     });
   });
 
@@ -458,7 +458,7 @@ describe('BasemapsManager', () => {
 
       await expect(manager.getById('corrupt-1')).rejects.toMatchObject({
         statusCode: 500,
-        message: 'the basemap could not be loaded because its stored data is invalid',
+        message: 'The basemap could not be loaded because its stored data is invalid',
       });
     });
 
@@ -524,7 +524,7 @@ describe('BasemapsManager', () => {
 
       await expect(manager.create(writeInput({ name: 'Duplicate', layers }))).rejects.toMatchObject({
         statusCode: 409,
-        message: 'basemap "Original" already has the same set of layer sources. Update that basemap instead of creating a duplicate',
+        message: 'Basemap "Original" already has the same set of layer sources. Update that basemap instead of creating a duplicate',
       });
       expect(saveSpy).not.toHaveBeenCalled();
       expect(managerLogger.warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: created.id }));
@@ -639,7 +639,7 @@ describe('BasemapsManager', () => {
 
       await expect(manager.update(target.id, writeInput({ name: 'Target', layers: occupiedLayers }))).rejects.toMatchObject({
         statusCode: 409,
-        message: 'basemap "Occupant" already has the set of layer sources this update would give basemap "Target". Edit or delete that basemap first',
+        message: 'Basemap "Occupant" already has the set of layer sources this update would give basemap "Target". Edit or delete that basemap first',
       });
       expect(saveSpy).not.toHaveBeenCalled();
       expect(configServerClient.document).toEqual(before);
@@ -655,7 +655,7 @@ describe('BasemapsManager', () => {
 
       await expect(manager.update(target.id, writeInput({ name: 'Renamed', layers: occupiedLayers }))).rejects.toMatchObject({
         statusCode: 409,
-        message: `basemap "${occupantName}" already has the set of layer sources this update would give basemap "${targetName}". Edit or delete that basemap first`,
+        message: `Basemap "${occupantName}" already has the set of layer sources this update would give basemap "${targetName}". Edit or delete that basemap first`,
       });
     });
 
@@ -671,7 +671,7 @@ describe('BasemapsManager', () => {
 
       await expect(failure).rejects.toMatchObject({
         statusCode: 409,
-        message: 'another basemap already has the set of layer sources this update would give basemap "Target". Edit or delete that basemap first',
+        message: 'Another basemap already has the set of layer sources this update would give basemap "Target". Edit or delete that basemap first',
       });
       await expect(failure).rejects.not.toMatchObject({ message: expect.stringContaining(occupant.id) as unknown });
     });
@@ -685,7 +685,7 @@ describe('BasemapsManager', () => {
 
       await expect(failure).rejects.toMatchObject({
         statusCode: 409,
-        message: 'a basemap already has the same set of layer sources. Update that basemap instead of creating a duplicate',
+        message: 'A basemap already has the same set of layer sources. Update that basemap instead of creating a duplicate',
       });
       expect(configServerClient.document.basemaps).toEqual([{ id: occupant.id, name: 'Untrusted <b>name</b>' }]);
     });
@@ -786,7 +786,7 @@ describe('BasemapsManager', () => {
 
         await expect(manager.getById(DUPLICATE)).rejects.toMatchObject({
           statusCode: 500,
-          message: 'basemap "dup" is ambiguous: the stored data has 2 entries for it',
+          message: 'Basemap "dup" is ambiguous: the stored data has 2 entries for it',
         });
         await expect(manager.update(DUPLICATE, writeInput())).rejects.toMatchObject({ statusCode: 500 });
         await expect(manager.remove(DUPLICATE)).rejects.toMatchObject({ statusCode: 500 });
@@ -803,7 +803,7 @@ describe('BasemapsManager', () => {
         await expect(manager.getById(DUPLICATE)).rejects.toMatchObject({ statusCode: 500, message: expect.stringContaining('ambiguous') as unknown });
         await expect(loggingManager.create(writeInput())).rejects.toMatchObject({
           statusCode: 500,
-          message: 'the basemaps could not be saved because the stored data is inconsistent: the stored basemaps conflict with each other',
+          message: 'The basemaps could not be saved because the stored data is inconsistent: The stored basemaps conflict with each other',
         });
         expect(logger.error).toHaveBeenCalledWith(
           expect.objectContaining({ conflicts: expect.arrayContaining(['duplicate basemap id "dup" (2 entries)']) as unknown })
@@ -821,11 +821,11 @@ describe('BasemapsManager', () => {
 
         await expect(failure).rejects.toMatchObject({
           statusCode: 500,
-          message: expect.stringContaining('the stored basemaps conflict with each other') as unknown,
+          message: expect.stringContaining('The stored basemaps conflict with each other') as unknown,
         });
         await expect(failure).rejects.not.toMatchObject({ message: expect.stringMatching(/"a"|"b"/) as unknown });
         expect(logger.error).toHaveBeenCalledWith({
-          msg: 'refusing to save the basemaps document, it violates its invariants',
+          msg: 'Refusing to save the basemaps document, it violates its invariants',
           conflicts: ['multiple basemaps have isCurrent=true: "a", "b"'],
         });
         expect(saveSpy).not.toHaveBeenCalled();
@@ -862,7 +862,7 @@ describe('BasemapsManager', () => {
         await expect(loggingManager.list()).resolves.toHaveLength(2);
 
         expect(logger.warn).toHaveBeenCalledWith({
-          msg: 'stored basemaps document violates collection invariants',
+          msg: 'Stored basemaps document violates collection invariants',
           conflicts: ['multiple basemaps have isCurrent=true: "a", "b"'],
         });
       });

@@ -294,7 +294,7 @@ describe('basemaps', () => {
       });
 
       expect(response.status).toBe(httpStatusCodes.CONFLICT);
-      expect((response.body as { message: string }).message).toContain('basemap "Occupant" already has the set of layer sources');
+      expect((response.body as { message: string }).message).toContain('Basemap "Occupant" already has the set of layer sources');
       expect((response.body as { message: string }).message).not.toContain((occupant.body as { id: string }).id);
       expect(configServerClient.document).toEqual(before);
     });

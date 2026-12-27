@@ -224,7 +224,7 @@ describe('BasemapImportExportManager', () => {
 
       await expect(manager.exportBasemap(basemap.id)).rejects.toMatchObject({
         statusCode: 502,
-        message: 'cannot tell the image format of the thumbnail of basemap "Undescribable thumbnail"',
+        message: 'Cannot tell the image format of the thumbnail of basemap "Undescribable thumbnail"',
       });
 
       vi.unstubAllGlobals();
@@ -296,7 +296,7 @@ describe('BasemapImportExportManager', () => {
 
       await expect(loggingManager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({
         statusCode: 502,
-        message: 'failed to retrieve the thumbnail of basemap "Existing Current"',
+        message: 'Failed to retrieve the thumbnail of basemap "Existing Current"',
       });
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: existingBasemap.id, err: cause }));
 
@@ -313,7 +313,7 @@ describe('BasemapImportExportManager', () => {
 
       await expect(loggingManager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({
         statusCode: 502,
-        message: 'failed to retrieve the thumbnail of basemap "Existing Current"',
+        message: 'Failed to retrieve the thumbnail of basemap "Existing Current"',
       });
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: existingBasemap.id, status: 404 }));
 
@@ -330,9 +330,9 @@ describe('BasemapImportExportManager', () => {
 
       await loggingManager.exportBasemap(existingBasemap.id);
 
-      expect(info).toHaveBeenCalledWith({ msg: 'exporting basemap', basemapId: existingBasemap.id });
+      expect(info).toHaveBeenCalledWith({ msg: 'Exporting basemap', basemapId: existingBasemap.id });
       expect(info).toHaveBeenCalledWith(
-        expect.objectContaining({ msg: 'basemap exported', basemapId: existingBasemap.id, name: 'Existing Current' })
+        expect.objectContaining({ msg: 'Basemap exported', basemapId: existingBasemap.id, name: 'Existing Current' })
       );
 
       vi.unstubAllGlobals();
