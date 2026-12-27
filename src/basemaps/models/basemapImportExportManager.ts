@@ -6,7 +6,7 @@ import { basemapExportFileName } from '../packaging/exportFileName';
 import { thumbnailExtension } from '../packaging/thumbnailMediaType';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
-import { BasemapsManager } from './basemapsManager';
+import { BASEMAP_NOT_FOUND_MESSAGE, BasemapsManager } from './basemapsManager';
 import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
 import type { Basemap, BasemapLayerInput, BasemapLayerOutput, PortableBasemap } from './types';
 
@@ -26,25 +26,33 @@ export class BasemapImportExportManager {
   ) {}
 
   public async exportBasemap(basemapId: string): Promise<BasemapExportPackage> {
+    this.logger.info({ msg: 'Exporting basemap', basemapId });
     const basemaps = await this.basemapsManager.listPersisted();
     const basemap = basemaps.find((candidate) => candidate.id === basemapId);
     if (!basemap) {
-      throw new NotFoundError(`basemap "${basemapId}" was not found`);
+      this.logger.warn({ msg: 'Basemap to export was not found', basemapId });
+      throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
     }
 
+    const thumbnailUnavailableMessage = `Failed to retrieve the thumbnail of basemap "${basemap.name}"`;
     const thumbnailResponse = await fetch(basemap.thumbnail.url).catch((error: unknown) => {
-      throw new UpstreamServiceError(`failed to retrieve the thumbnail for basemap "${basemapId}": ${String(error)}`);
+      this.logger.warn({ msg: 'Failed to retrieve the thumbnail of the basemap to export', basemapId, err: error });
+      throw new UpstreamServiceError(thumbnailUnavailableMessage);
     });
     if (!thumbnailResponse.ok) {
-      throw new UpstreamServiceError(`failed to retrieve the thumbnail for basemap "${basemapId}": HTTP ${thumbnailResponse.status}`);
+      this.logger.warn({ msg: 'Failed to retrieve the thumbnail of the basemap to export', basemapId, status: thumbnailResponse.status });
+      throw new UpstreamServiceError(thumbnailUnavailableMessage);
     }
     const thumbnailBuffer = Buffer.from(await thumbnailResponse.arrayBuffer());
 
     const extension = thumbnailExtension(thumbnailResponse.headers.get('content-type'), basemap.thumbnail.url);
     if (extension === undefined) {
-      throw new UpstreamServiceError(
-        `cannot tell the image format of the thumbnail for basemap "${basemapId}" - neither the content-type of "${basemap.thumbnail.url}" nor its file extension names an image type other than SVG`
-      );
+      this.logger.warn({
+        msg: 'Neither the content-type nor the file extension of the thumbnail of the basemap to export names an image type other than SVG',
+        basemapId,
+        contentType: thumbnailResponse.headers.get('content-type'),
+      });
+      throw new UpstreamServiceError(`Cannot tell the image format of the thumbnail of basemap "${basemap.name}"`);
     }
 
     const portable: PortableBasemap = {
@@ -56,17 +64,18 @@ export class BasemapImportExportManager {
     };
 
     const fileName = basemapExportFileName(basemap.name, basemap.id);
-    this.logger.info({ msg: 'basemap exported', basemapId, fileName });
+    this.logger.info({ msg: 'Basemap exported', basemapId, name: basemap.name, fileName });
     return { archive: await writeBasemapPackage(portable, thumbnailBuffer), fileName };
   }
 
   public async validateImport(archiveBuffer: Buffer): Promise<Basemap> {
+    this.logger.info({ msg: 'Validating basemap import package', sizeBytes: archiveBuffer.length });
     const { portable, thumbnail } = await readBasemapPackage(archiveBuffer);
 
     const resolve = this.resolver.createScope();
     const layers = await Promise.all(portable.layers.map(async (layer) => this.toReviewLayer(layer, resolve)));
 
-    this.logger.info({ msg: 'basemap import package validated', name: portable.name, layerCount: layers.length });
+    this.logger.info({ msg: 'Basemap import package validated', name: portable.name, layerCount: layers.length });
 
     return {
       id: IMPORT_ID,

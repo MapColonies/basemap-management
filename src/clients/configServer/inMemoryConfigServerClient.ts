@@ -16,7 +16,7 @@ export class InMemoryConfigServerClient implements IConfigServerClient {
 
   public async save(document: IRawConfigServerDocument, baseVersion: number | undefined): Promise<{ version: number }> {
     if (baseVersion !== this.version) {
-      return Promise.reject(new UpstreamServiceError(`stale write: expected base version ${String(this.version)}, got ${String(baseVersion)}`));
+      return Promise.reject(new UpstreamServiceError(`Stale write: expected base version ${String(this.version)}, got ${String(baseVersion)}`));
     }
     this.document = structuredClone(document);
     this.version = (this.version ?? 0) + 1;

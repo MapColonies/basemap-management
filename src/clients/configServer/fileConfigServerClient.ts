@@ -24,7 +24,7 @@ function isPersistedFileState(value: unknown): value is IPersistedFileState {
 function assertDirectoryWritable(dir: string): void {
   if (!existsSync(dir)) {
     throw new Error(
-      `basemap fallback storage directory "${dir}" does not exist - mount a writable, persistent volume there before enabling FALLBACK_MODE`
+      `Basemap fallback storage directory "${dir}" does not exist - mount a writable, persistent volume there before enabling FALLBACK_MODE`
     );
   }
   const probe = join(dir, `.write-test-${randomUUID()}`);
@@ -32,7 +32,7 @@ function assertDirectoryWritable(dir: string): void {
     writeFileSync(probe, '');
     unlinkSync(probe);
   } catch (error) {
-    throw new Error(`basemap fallback storage directory "${dir}" is not writable: ${String(error)}`, { cause: error });
+    throw new Error(`Basemap fallback storage directory "${dir}" is not writable: ${String(error)}`, { cause: error });
   }
 }
 
@@ -41,18 +41,18 @@ function readStateFromDisk(filePath: string): IPersistedFileState {
   try {
     raw = readFileSync(filePath, 'utf8');
   } catch (error) {
-    throw new Error(`failed to read basemap fallback storage file "${filePath}": ${String(error)}`, { cause: error });
+    throw new Error(`Failed to read basemap fallback storage file "${filePath}": ${String(error)}`, { cause: error });
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    throw new Error(`basemap fallback storage file "${filePath}" is corrupted (invalid JSON): ${String(error)}`, { cause: error });
+    throw new Error(`Basemap fallback storage file "${filePath}" is corrupted (invalid JSON): ${String(error)}`, { cause: error });
   }
 
   if (!isPersistedFileState(parsed)) {
-    throw new Error(`basemap fallback storage file "${filePath}" is corrupted (expected { version: number, basemaps: array })`);
+    throw new Error(`Basemap fallback storage file "${filePath}" is corrupted (expected { version: number, basemaps: array })`);
   }
   return parsed;
 }
@@ -68,7 +68,7 @@ function writeStateAtomically(filePath: string, state: IPersistedFileState): voi
     } catch {
       // best effort cleanup: the original write already failed, so a leftover temp file must not mask that error
     }
-    throw new UpstreamServiceError(`failed to persist basemap fallback storage file "${filePath}": ${String(error)}`);
+    throw new UpstreamServiceError(`Failed to persist basemap fallback storage file "${filePath}": ${String(error)}`);
   }
 }
 
@@ -86,7 +86,7 @@ export class FileConfigServerClient implements IConfigServerClient {
     if (existsSync(filePath)) {
       this.state = readStateFromDisk(filePath);
       this.logger.info({
-        msg: 'basemap fallback storage: loaded existing persisted file, fallback.basemaps is ignored',
+        msg: 'Basemap fallback storage: loaded existing persisted file, fallback.basemaps is ignored',
         filePath,
         version: this.state.version,
         basemapCount: this.state.basemaps.length,
@@ -95,7 +95,7 @@ export class FileConfigServerClient implements IConfigServerClient {
       this.state = { version: 1, basemaps: structuredClone([...seedBasemaps]) };
       writeStateAtomically(filePath, this.state);
       this.logger.info({
-        msg: 'basemap fallback storage: no persisted file found, initialized from fallback.basemaps',
+        msg: 'Basemap fallback storage: no persisted file found, initialized from fallback.basemaps',
         filePath,
         basemapCount: this.state.basemaps.length,
       });
@@ -108,7 +108,7 @@ export class FileConfigServerClient implements IConfigServerClient {
 
   public async save(document: IRawConfigServerDocument, baseVersion: number | undefined): Promise<{ version: number }> {
     if (baseVersion !== this.state.version) {
-      return Promise.reject(new UpstreamServiceError(`stale write: expected base version ${String(this.state.version)}, got ${String(baseVersion)}`));
+      return Promise.reject(new UpstreamServiceError(`Stale write: expected base version ${String(this.state.version)}, got ${String(baseVersion)}`));
     }
     const nextState: IPersistedFileState = { version: this.state.version + 1, basemaps: structuredClone(document.basemaps) };
     writeStateAtomically(this.filePath, nextState);

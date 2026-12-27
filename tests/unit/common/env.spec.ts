@@ -90,7 +90,7 @@ describe('getBasemapManagementEnv', () => {
         throw new Error('expected getBasemapManagementEnv to throw');
       })();
 
-      expect(error.message).toMatch(/^invalid basemap-management configuration - /);
+      expect(error.message).toMatch(/^Invalid basemap-management configuration - /);
       expect(error.message).toMatch(expectedMessage);
       expect(error.message).not.toContain(SECRET);
     });
@@ -206,7 +206,7 @@ describe('getBasemapManagementEnv', () => {
     it.each(['', 'TRUE', '1', 'yes', ' true'])('should fail startup for the malformed value %j instead of guessing', (value) => {
       process.env.FALLBACK_MODE = value;
 
-      expect(() => fromConfig(validConfig())).toThrow(/invalid FALLBACK_MODE/);
+      expect(() => fromConfig(validConfig())).toThrow(/Invalid FALLBACK_MODE/);
     });
   });
 });

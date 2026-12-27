@@ -12,7 +12,7 @@ function validateBusinessRules(input: BasemapWriteInput): void {
 
   for (const layer of input.layers) {
     if (layer.source.type === SourceType.EXTERNAL && !PROTOCOLS.includes(layer.source.details.protocol)) {
-      throw new ValidationError(`layer "${layer.id}" has an unknown protocol "${layer.source.details.protocol}"`);
+      throw new ValidationError(`Layer "${layer.id}" has an unknown protocol "${layer.source.details.protocol}"`);
     }
   }
 }
@@ -33,7 +33,7 @@ export function validateBasemapWriteInput(input: BasemapWriteInput): BasemapWrit
     const [issue] = result.error.issues;
     /* istanbul ignore next -- zod guarantees at least one issue on failure */
     if (issue === undefined) {
-      throw new ValidationError('invalid basemap input');
+      throw new ValidationError('Invalid basemap input');
     }
     const layer = issue.path[0] === 'layers' && typeof issue.path[1] === 'number' ? input.layers[issue.path[1]] : undefined;
     throw new ValidationError(messageFor(layer, issue));

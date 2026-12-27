@@ -32,7 +32,7 @@ export class BasemapImportExportController {
       // `.end()` (unlike `.json()`/`.send()`) is not narrowed by it, so sending a Buffer here is safe.
       return res.end(archive);
     } catch (error) {
-      this.logger.error({ msg: 'failed to export basemap', basemapId: req.params.basemapId, err: error });
+      this.logger.error({ msg: 'Failed to export basemap', basemapId: req.params.basemapId, err: error });
       return next(error);
     }
   };
@@ -43,7 +43,7 @@ export class BasemapImportExportController {
       const review = await this.manager.validateImport(file.buffer);
       return res.status(httpStatus.OK).json(toApiBasemap(review));
     } catch (error) {
-      this.logger.error({ msg: 'failed to validate basemap import package', err: error });
+      this.logger.error({ msg: 'Failed to validate basemap import package', err: error });
       return next(error);
     }
   };

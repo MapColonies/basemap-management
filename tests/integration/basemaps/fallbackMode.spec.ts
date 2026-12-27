@@ -194,7 +194,7 @@ describe('FALLBACK_MODE', () => {
     });
 
     it('should refuse to start on a malformed value instead of silently picking a mode', async () => {
-      await expect(buildApp({ fallbackMode: 'yes' })).rejects.toThrow(/invalid FALLBACK_MODE/);
+      await expect(buildApp({ fallbackMode: 'yes' })).rejects.toThrow(/Invalid FALLBACK_MODE/);
     });
 
     it('should start without any fallback configuration', async () => {

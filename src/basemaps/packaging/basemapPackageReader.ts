@@ -122,25 +122,25 @@ async function readBasemapPackage(archiveBuffer: Buffer): Promise<IParsedBasemap
   try {
     zip = await jsZip.loadAsync(archiveBuffer);
   } catch {
-    throw new ValidationError('the uploaded file is not a valid ZIP archive');
+    throw new ValidationError('The uploaded file is not a valid ZIP archive');
   }
 
   const entries = Object.values(zip.files).filter((entry) => !entry.dir);
   if (entries.length === 0) {
-    throw new ValidationError('the archive is empty');
+    throw new ValidationError('The archive is empty');
   }
   if (entries.length > MAX_ENTRIES) {
-    throw new ValidationError('the archive contains too many entries');
+    throw new ValidationError('The archive contains too many entries');
   }
   for (const entry of entries) {
     if (!isSafeEntryName(entry.name)) {
-      throw new ValidationError(`the archive contains an unsafe entry path: "${entry.name}"`);
+      throw new ValidationError(`The archive contains an unsafe entry path: "${entry.name}"`);
     }
   }
 
   const manifestEntry = zip.file('basemap.json');
   if (!manifestEntry) {
-    throw new ValidationError('the archive is missing basemap.json');
+    throw new ValidationError('The archive is missing basemap.json');
   }
 
   let totalBytes = 0;
@@ -164,13 +164,13 @@ async function readBasemapPackage(archiveBuffer: Buffer): Promise<IParsedBasemap
 
   const thumbnailEntry = zip.file(manifestJson.thumbnail.file);
   if (!thumbnailEntry) {
-    throw new ValidationError(`the archive is missing the thumbnail file referenced by basemap.json: "${manifestJson.thumbnail.file}"`);
+    throw new ValidationError(`The archive is missing the thumbnail file referenced by basemap.json: "${manifestJson.thumbnail.file}"`);
   }
 
   const thumbnailBuffer = await thumbnailEntry.async('nodebuffer');
   totalBytes += thumbnailBuffer.length;
   if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-    throw new ValidationError('the archive is too large');
+    throw new ValidationError('The archive is too large');
   }
 
   return {

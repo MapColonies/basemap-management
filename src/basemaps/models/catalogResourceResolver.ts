@@ -52,7 +52,7 @@ export class CatalogResourceResolver {
         case SourceType.EXTERNAL:
           return { type: SourceType.EXTERNAL, status: Status.RESOLVED, details: source.details };
         default:
-          throw new Error(`persisted layer source has an unsupported type "${String((source as { type?: unknown }).type)}"`);
+          throw new Error(`Persisted layer source has an unsupported type "${String((source as { type?: unknown }).type)}"`);
       }
     };
   }
@@ -77,12 +77,12 @@ export class CatalogResourceResolver {
     }
     const linkName = findWmtsLinkName(layer);
     if (linkName === undefined) {
-      this.logger.warn({ msg: 'catalog record has no WMTS link - returned as unresolved', ...source.uniqueness });
+      this.logger.warn({ msg: 'Catalog record has no WMTS link - returned as unresolved', ...source.uniqueness });
       return unresolved;
     }
     const capabilities = (await getCapabilities()).find((capability) => capability.id === linkName);
     if (capabilities === undefined) {
-      this.logger.warn({ msg: 'no MapProxy capability matches the catalog record - returned as unresolved', linkName, ...source.uniqueness });
+      this.logger.warn({ msg: 'No MapProxy capability matches the catalog record - returned as unresolved', linkName, ...source.uniqueness });
       return unresolved;
     }
     return { ...reference, status: Status.RESOLVED, layer, capabilities };

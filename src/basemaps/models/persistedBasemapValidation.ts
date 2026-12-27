@@ -33,7 +33,7 @@ export function splitPersistedBasemaps(raw: unknown[], logger: Logger): SplitPer
       invalidIds.add(basemapId);
     }
     logger.warn({
-      msg: 'skipping invalid persisted basemap entry',
+      msg: 'Skipping invalid persisted basemap entry',
       basemapId: basemapId ?? `<unresolvable, array index ${index}>`,
       issues: result.success ? layerConflicts : result.error.issues,
     });

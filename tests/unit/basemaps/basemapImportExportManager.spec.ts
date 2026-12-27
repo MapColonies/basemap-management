@@ -1,11 +1,11 @@
-import { jsLogger } from '@map-colonies/js-logger';
+import { jsLogger, type Logger } from '@map-colonies/js-logger';
 import { describe, beforeEach, it, expect, vi } from 'vitest';
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
 import { Status } from '@src/basemaps/models/types';
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
 import { BasemapImportExportManager, type BasemapExportPackage } from '@src/basemaps/models/basemapImportExportManager';
-import { BasemapsManager } from '@src/basemaps/models/basemapsManager';
+import { BASEMAP_NOT_FOUND_MESSAGE, BasemapsManager } from '@src/basemaps/models/basemapsManager';
 import { writeBasemapPackage } from '@src/basemaps/packaging/basemapPackageWriter';
 import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryConfigServerClient';
 import type { IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
@@ -38,6 +38,7 @@ describe('BasemapImportExportManager', () => {
   let basemapsManager: BasemapsManager;
   let rasterCatalogClient: IRasterCatalogClient;
   let manager: BasemapImportExportManager;
+  let resolver: CatalogResourceResolver;
   let existingBasemap: Basemap;
 
   beforeEach(async () => {
@@ -49,7 +50,7 @@ describe('BasemapImportExportManager', () => {
       ),
     };
     const mapServerClient: IMapServerCapabilitiesClient = { getCapabilities: async () => Promise.resolve([CAPABILITY]) };
-    const resolver = new CatalogResourceResolver(rasterCatalogClient, mapServerClient, logger);
+    resolver = new CatalogResourceResolver(rasterCatalogClient, mapServerClient, logger);
     basemapsManager = new BasemapsManager(new InMemoryConfigServerClient(), resolver, logger);
     manager = new BasemapImportExportManager(basemapsManager, resolver, logger);
 
@@ -223,7 +224,7 @@ describe('BasemapImportExportManager', () => {
 
       await expect(manager.exportBasemap(basemap.id)).rejects.toMatchObject({
         statusCode: 502,
-        message: expect.stringMatching(/cannot tell the image format of the thumbnail/) as unknown,
+        message: 'Cannot tell the image format of the thumbnail of basemap "Undescribable thumbnail"',
       });
 
       vi.unstubAllGlobals();
@@ -276,28 +277,63 @@ describe('BasemapImportExportManager', () => {
       vi.unstubAllGlobals();
     });
 
-    it('should throw NotFoundError for an unknown basemap id', async () => {
-      await expect(manager.exportBasemap('missing-id')).rejects.toMatchObject({ statusCode: 404 });
+    it('should throw NotFoundError for an unknown basemap id, without the id in the message but with it in the log', async () => {
+      const warn = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn, info: vi.fn() } as unknown as Logger);
+
+      await expect(loggingManager.exportBasemap('missing-id')).rejects.toMatchObject({ statusCode: 404, message: BASEMAP_NOT_FOUND_MESSAGE });
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: 'missing-id' }));
     });
 
-    it('should throw UpstreamServiceError when the thumbnail cannot be fetched (network failure)', async () => {
+    it('should throw UpstreamServiceError naming the basemap when the thumbnail cannot be fetched (network failure), logging the id and cause', async () => {
+      const warn = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn, info: vi.fn() } as unknown as Logger);
+      const cause = new Error('ECONNREFUSED');
       vi.stubGlobal(
         'fetch',
-        vi.fn(async () => Promise.reject(new Error('ECONNREFUSED')))
+        vi.fn(async () => Promise.reject(cause))
       );
 
-      await expect(manager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({ statusCode: 502 });
+      await expect(loggingManager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({
+        statusCode: 502,
+        message: 'Failed to retrieve the thumbnail of basemap "Existing Current"',
+      });
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: existingBasemap.id, err: cause }));
 
       vi.unstubAllGlobals();
     });
 
-    it('should throw UpstreamServiceError when the thumbnail fetch returns a non-ok status', async () => {
+    it('should throw UpstreamServiceError naming the basemap when the thumbnail fetch returns a non-ok status, logging the id and status', async () => {
+      const warn = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn, info: vi.fn() } as unknown as Logger);
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Promise.resolve(new Response(null, { status: 404 })))
       );
 
-      await expect(manager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({ statusCode: 502 });
+      await expect(loggingManager.exportBasemap(existingBasemap.id)).rejects.toMatchObject({
+        statusCode: 502,
+        message: 'Failed to retrieve the thumbnail of basemap "Existing Current"',
+      });
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ basemapId: existingBasemap.id, status: 404 }));
+
+      vi.unstubAllGlobals();
+    });
+
+    it('should log the start and the completion of an export with the basemap id and name', async () => {
+      const info = vi.fn();
+      const loggingManager = new BasemapImportExportManager(basemapsManager, resolver, { warn: vi.fn(), info } as unknown as Logger);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Promise.resolve(new Response(buildImageBuffer(), { status: 200, headers: { 'content-type': 'image/png' } })))
+      );
+
+      await loggingManager.exportBasemap(existingBasemap.id);
+
+      expect(info).toHaveBeenCalledWith({ msg: 'Exporting basemap', basemapId: existingBasemap.id });
+      expect(info).toHaveBeenCalledWith(
+        expect.objectContaining({ msg: 'Basemap exported', basemapId: existingBasemap.id, name: 'Existing Current' })
+      );
 
       vi.unstubAllGlobals();
     });
