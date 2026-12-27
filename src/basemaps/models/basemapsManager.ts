@@ -20,7 +20,7 @@ import {
   type RasterUniqueness,
 } from './types';
 
-const BASEMAP_NOT_FOUND_MESSAGE = 'the basemap was not found; it may have been deleted';
+const BASEMAP_NOT_FOUND_MESSAGE = 'Basemap was not found';
 
 @injectable()
 class BasemapsManager {
@@ -60,7 +60,7 @@ class BasemapsManager {
       if (existing !== undefined) {
         this.logger.warn({ msg: 'refused to create a basemap whose layer sources match an existing basemap', basemapId: id });
         throw new ConflictError(
-          `${describeBasemap(existing, 'a basemap')} already has the same set of layer sources; update that basemap instead of creating a duplicate`
+          `${describeBasemap(existing, 'a basemap')} already has the same set of layer sources. Update that basemap instead of creating a duplicate`
         );
       }
       const persisted: PersistedBasemap = {
@@ -99,7 +99,7 @@ class BasemapsManager {
           conflictingBasemapId: nextId,
         });
         throw new ConflictError(
-          `${describeBasemap(occupant, 'another basemap')} already has the set of layer sources this update would give ${describeBasemap(target, 'this basemap')}; edit or delete that basemap first`
+          `${describeBasemap(occupant, 'another basemap')} already has the set of layer sources this update would give ${describeBasemap(target, 'this basemap')}. Edit or delete that basemap first`
         );
       }
       const merged = basemaps.map((candidate) =>
@@ -123,7 +123,7 @@ class BasemapsManager {
       if (target.isCurrent) {
         this.logger.warn({ msg: 'refused to delete the current default basemap', basemapId: id });
         throw new ConflictError(
-          `${describeBasemap(target, 'this basemap')} is the current default basemap and cannot be deleted; make another basemap the default first`
+          `${describeBasemap(target, 'this basemap')} is the current default basemap and cannot be deleted. Make another basemap the default first`
         );
       }
       return { next: basemaps.filter((candidate) => candidate.id !== id), result: undefined };
