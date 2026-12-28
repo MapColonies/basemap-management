@@ -1,6 +1,6 @@
+import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'tsyringe';
 import type { Logger } from '@map-colonies/js-logger';
-import type { Domain } from '@map-colonies/types';
 import { CswClient, type IRequestExecutor } from '@map-colonies/csw-client';
 import { mcCswFieldRules, transformRecordsToEntity } from '@map-colonies/csw-client/adapters';
 import { PycswLayerCatalogRecord } from '@map-colonies/mc-model-types';
@@ -8,27 +8,31 @@ import { SERVICES } from '@common/constants';
 import { UpstreamServiceError } from '@common/errors';
 import type { IBasemapManagementEnv } from '@common/env';
 import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
-import type { RasterUniqueness } from '@src/basemaps/models/types';
+import { RASTER_PRODUCT_TYPES, type RasterUniqueness } from '@src/basemaps/models/types';
 import { createRedactor, getTokenInjection, withTokenQueryParam } from '../accessToken';
 import type { IRasterCatalogClient } from './rasterCatalogClient';
 
 const RASTER_TYPENAME = 'mc:MCRasterRecord';
 const RASTER_OUTPUT_SCHEMA = 'http://schema.mapcolonies.com/raster';
 const START_INDEX = 1;
-const MAX_RECORDS = 2;
+const BATCH_SIZE = 15;
+const REQUEST_TIMEOUT_MS = 8000;
+const UNAVAILABLE_STATUSES: readonly number[] = [
+  StatusCodes.UNAUTHORIZED,
+  StatusCodes.FORBIDDEN,
+  StatusCodes.BAD_GATEWAY,
+  StatusCodes.SERVICE_UNAVAILABLE,
+  StatusCodes.GATEWAY_TIMEOUT,
+];
 
 const PYCSW_KEYS = PycswLayerCatalogRecord.getPyCSWMappings();
 
+type RawRecord = Record<string, unknown>;
+
+class RasterCatalogUnavailableError extends UpstreamServiceError {}
+
 function isValidRasterRecord(record: LayerRasterRecord): boolean {
   return typeof record.id === 'string' && record.id.length > 0 && Array.isArray(record.links);
-}
-
-function pickHighestVersion(records: LayerRasterRecord[]): LayerRasterRecord {
-  return records.reduce((best, candidate) => {
-    const bestVersion = Number(best.productVersion);
-    const candidateVersion = Number(candidate.productVersion);
-    return !Number.isNaN(candidateVersion) && (Number.isNaN(bestVersion) || candidateVersion > bestVersion) ? candidate : best;
-  });
 }
 
 function describeError(error: unknown): string {
@@ -38,12 +42,20 @@ function describeError(error: unknown): string {
   return error.cause !== undefined ? `${String(error)}: ${describeError(error.cause)}` : String(error);
 }
 
-function extractRawRecords(response: unknown): Record<string, unknown>[] {
-  const data = (response as Record<string, unknown> | undefined)?.[RASTER_TYPENAME];
+function extractRawRecords(response: unknown): RawRecord[] {
+  const data = (response as RawRecord | undefined)?.[RASTER_TYPENAME];
   if (data === undefined) {
     return [];
   }
-  return (Array.isArray(data) ? data : [data]) as Record<string, unknown>[];
+  return (Array.isArray(data) ? data : [data]) as RawRecord[];
+}
+
+function extractMatchedCount(response: unknown): number {
+  return Number((response as { $?: { numberOfRecordsMatched?: string } } | undefined)?.$?.numberOfRecordsMatched);
+}
+
+function isSameIgnoringCase(rawValue: unknown, value: string): boolean {
+  return String(rawValue).toLowerCase() === value.toLowerCase();
 }
 
 @injectable()
@@ -69,65 +81,103 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
       const passthroughHeaders = Object.fromEntries(Object.entries(headers ?? {}).filter(([key]) => key.toLowerCase() !== 'content-length'));
       const requestHeaders =
         injection === 'header' ? { ...passthroughHeaders, [accessToken.attributeName]: accessToken.tokenValue } : passthroughHeaders;
-      const response = await fetch(requestUrl, { method, headers: requestHeaders, body: data });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+      let status: number;
+      try {
+        const response = await fetch(requestUrl, {
+          method,
+          headers: requestHeaders,
+          body: data,
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (response.ok) {
+          return { data: await response.text() };
+        }
+        status = response.status;
+      } catch (error) {
+        throw new RasterCatalogUnavailableError(this.describeFailure(error));
       }
-      return { data: await response.text() };
+      const failure = this.describeFailure(new Error(`HTTP ${status}`));
+      throw UNAVAILABLE_STATUSES.includes(status) ? new RasterCatalogUnavailableError(failure) : new UpstreamServiceError(failure);
     };
     this.requestExecutor = requestExecutor;
   }
 
-  public async resolveLayer(domain: Domain.RASTER, uniqueness: RasterUniqueness): Promise<LayerRasterRecord | null> {
-    const logContext = { domain, productId: uniqueness.productId, productType: uniqueness.productType };
+  public async resolveLayers(uniqueness: RasterUniqueness[]): Promise<PromiseSettledResult<LayerRasterRecord | null>[]> {
+    const productIds = [...new Map(uniqueness.map(({ productId }) => [productId.toLowerCase(), productId])).values()];
+    const lookups = new Map<string, Promise<RawRecord[]>>();
 
-    let cswClient: CswClient;
-    try {
-      this.cswClient ??= new CswClient(this.rasterCatalogUrl, this.requestExecutor);
-      cswClient = this.cswClient;
-    } catch (error) {
-      throw new UpstreamServiceError(`Raster PyCSW request failed: ${this.redact(describeError(error))}`);
+    for (let start = 0; start < productIds.length; start += BATCH_SIZE) {
+      const batchIds = productIds.slice(start, start + BATCH_SIZE);
+      const batch = this.fetchRecords(batchIds);
+      for (const productId of batchIds) {
+        const lookup = batch.catch(async (error: unknown) => {
+          if (error instanceof RasterCatalogUnavailableError || batchIds.length === 1) {
+            throw error;
+          }
+          return this.fetchRecords([productId]);
+        });
+        lookups.set(productId.toLowerCase(), lookup);
+      }
     }
 
-    const response: unknown = await cswClient
-      .GetRecords(RASTER_OUTPUT_SCHEMA, START_INDEX, MAX_RECORDS, {
-        filter: [
-          { field: 'mc:productId', eq: uniqueness.productId },
-          { field: 'mc:productType', eq: uniqueness.productType },
-        ],
-      })
-      .catch((error: unknown) => {
-        throw new UpstreamServiceError(`Raster PyCSW request failed: ${this.redact(describeError(error))}`);
+    return Promise.allSettled(
+      uniqueness.map(async (identity) => this.selectRecord((await lookups.get(identity.productId.toLowerCase())) ?? [], identity))
+    );
+  }
+
+  private async fetchRecords(productIds: string[]): Promise<RawRecord[]> {
+    try {
+      this.cswClient ??= new CswClient(this.rasterCatalogUrl, this.requestExecutor);
+      const maxRecords = productIds.length * RASTER_PRODUCT_TYPES.length;
+      const response: unknown = await this.cswClient.GetRecords(RASTER_OUTPUT_SCHEMA, START_INDEX, maxRecords, {
+        filter: productIds.map((productId) => ({ field: 'mc:productId', eq: productId, or: true })),
       });
 
-    const rawMatches = extractRawRecords(response);
-    if (rawMatches.length === 0) {
+      const records = extractRawRecords(response);
+      const matchedCount = extractMatchedCount(response);
+      if (Number.isNaN(matchedCount) || records.length < matchedCount) {
+        throw new Error(`Incomplete response, ${records.length} records returned out of ${matchedCount} matched`);
+      }
+      return records;
+    } catch (error) {
+      const failure = error instanceof UpstreamServiceError ? error : new UpstreamServiceError(this.describeFailure(error));
+      this.logger.warn({ msg: 'Raster catalog query failed', err: failure, productIds });
+      throw failure;
+    }
+  }
+
+  private selectRecord(rawRecords: RawRecord[], { productId, productType }: RasterUniqueness): LayerRasterRecord | null {
+    const logContext = { productId, productType };
+    const matches = rawRecords.filter(
+      (record) => isSameIgnoringCase(record['mc:productId'], productId) && isSameIgnoringCase(record['mc:productType'], productType)
+    );
+    if (matches.length === 0) {
       this.logger.debug({ msg: 'No raster catalog record matched productId/productType', ...logContext });
       return null;
     }
-
-    let records: LayerRasterRecord[];
-    try {
-      records = transformRecordsToEntity<LayerRasterRecord>(rawMatches, PYCSW_KEYS, mcCswFieldRules);
-    } catch (error) {
-      this.logger.error({ msg: 'Failed to map raster catalog record from PyCSW - returned as unresolved', err: String(error), ...logContext });
-      return null;
-    }
-
-    const validRecords = records.filter(isValidRasterRecord);
-    if (validRecords.length === 0) {
-      this.logger.error({ msg: 'Raster catalog record is missing required fields (id/links) - returned as unresolved', ...logContext });
-      return null;
-    }
-
-    if (validRecords.length > 1) {
+    if (matches.length > 1) {
       this.logger.warn({
-        msg: 'Multiple raster catalog records matched productId/productType - selected the highest productVersion',
-        matchedVersions: validRecords.map((record) => record.productVersion ?? null),
+        msg: 'Multiple raster catalog records matched productId/productType - selected the first valid one',
+        matchedCount: matches.length,
         ...logContext,
       });
     }
 
-    return pickHighestVersion(validRecords);
+    for (const match of matches) {
+      try {
+        const record = transformRecordsToEntity<LayerRasterRecord>([match], PYCSW_KEYS, mcCswFieldRules).find(isValidRasterRecord);
+        if (record !== undefined) {
+          return record;
+        }
+        this.logger.error({ msg: 'Raster catalog record is missing required fields (id/links)', ...logContext });
+      } catch (error) {
+        this.logger.error({ msg: 'Failed to map raster catalog record from PyCSW', err: String(error), ...logContext });
+      }
+    }
+    return null;
+  }
+
+  private describeFailure(error: unknown): string {
+    return `Raster PyCSW request failed: ${this.redact(describeError(error))}`;
   }
 }

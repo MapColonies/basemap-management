@@ -7,8 +7,8 @@ import { thumbnailExtension } from '../packaging/thumbnailMediaType';
 import { readBasemapPackage } from '../packaging/basemapPackageReader';
 import { writeBasemapPackage } from '../packaging/basemapPackageWriter';
 import { BASEMAP_NOT_FOUND_MESSAGE, BasemapsManager } from './basemapsManager';
-import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
-import type { Basemap, BasemapLayerInput, BasemapLayerOutput, PortableBasemap } from './types';
+import { CatalogResourceResolver } from './catalogResourceResolver';
+import type { Basemap, PortableBasemap } from './types';
 
 const IMPORT_ID = 'DUMMY';
 
@@ -72,8 +72,7 @@ export class BasemapImportExportManager {
     this.logger.info({ msg: 'Validating basemap import package', sizeBytes: archiveBuffer.length });
     const { portable, thumbnail } = await readBasemapPackage(archiveBuffer);
 
-    const resolve = this.resolver.createScope();
-    const layers = await Promise.all(portable.layers.map(async (layer) => this.toReviewLayer(layer, resolve)));
+    const layers = await this.resolver.resolveLayers(portable.layers);
 
     this.logger.info({ msg: 'Basemap import package validated', name: portable.name, layerCount: layers.length });
 
@@ -86,17 +85,6 @@ export class BasemapImportExportManager {
         url: `data:${thumbnail.mimeType};base64,${thumbnail.buffer.toString('base64')}`,
       },
       layers,
-    };
-  }
-
-  private async toReviewLayer(layer: BasemapLayerInput, resolve: SourceResolver): Promise<BasemapLayerOutput> {
-    const source = await resolve(layer.source);
-    return {
-      id: layer.id,
-      order: layer.order,
-      opacity: layer.opacity,
-      shouldBeUsedInModelDraping: layer.shouldBeUsedInModelDraping,
-      source,
     };
   }
 }

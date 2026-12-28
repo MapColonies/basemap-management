@@ -11,7 +11,6 @@ import {
   type RasterUniqueness,
 } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
-import { ProductType } from '@map-colonies/types';
 import type { LayerRasterRecord } from './catalogTypes.ts';
 
 export {
@@ -19,6 +18,7 @@ export {
   BasemapSupportedImageryProtocolsType as ImageryProtocolType,
   BASEMAP_SUPPORTED_PROTOCOLS as PROTOCOLS,
 } from '@map-colonies/app-shared';
+export { RASTER_PRODUCT_TYPES } from '@map-colonies/mc-model-types';
 export type {
   BasemapLayerInput,
   BasemapLayerSourceInput,
@@ -28,18 +28,6 @@ export type {
   PersistedBasemap,
   RasterUniqueness,
 };
-
-export const RASTER_PRODUCT_TYPES: readonly string[] = [
-  ProductType.ORTHOPHOTO,
-  ProductType.ORTHOPHOTO_HISTORY,
-  ProductType.ORTHOPHOTO_BEST,
-  ProductType.RASTER_MAP,
-  ProductType.RASTER_MAP_BEST,
-  ProductType.RASTER_AID,
-  ProductType.RASTER_AID_BEST,
-  ProductType.RASTER_VECTOR,
-  ProductType.RASTER_VECTOR_BEST,
-];
 
 export type BasemapLayerSourceOutput = SharedBasemapLayerSourceOutput<LayerRasterRecord, CapabilityWMTS>;
 export type BasemapLayerOutput = SharedBasemapLayerOutput<LayerRasterRecord, CapabilityWMTS>;

@@ -9,7 +9,7 @@ import { applyDefaultRoles } from './defaultRolePolicy';
 import { findCollectionConflicts, findLayerConflicts } from './basemapInvariants';
 import { validateBasemapWriteInput } from './basemapValidation';
 import { splitPersistedBasemaps, type SplitPersistedBasemaps } from './persistedBasemapValidation';
-import { CatalogResourceResolver, type SourceResolver } from './catalogResourceResolver';
+import { CatalogResourceResolver } from './catalogResourceResolver';
 import {
   Status,
   type Basemap,
@@ -36,8 +36,8 @@ class BasemapsManager {
 
   public async list(): Promise<Basemap[]> {
     const basemaps = await this.listPersisted();
-    const resolve = this.resolver.createScope();
-    return Promise.all(basemaps.map(async (basemap) => this.toOutput(basemap, resolve)));
+    const layers = await this.resolver.resolveLayers(basemaps.flatMap((basemap) => basemap.layers));
+    return basemaps.map((basemap) => assembleBasemap(basemap, layers.splice(0, basemap.layers.length)));
   }
 
   public async listPersisted(): Promise<PersistedBasemap[]> {
@@ -48,7 +48,8 @@ class BasemapsManager {
   }
 
   public async getById(id: string): Promise<Basemap> {
-    return this.toOutput(await this.getPersistedById(id));
+    const basemap = await this.getPersistedById(id);
+    return assembleBasemap(basemap, await this.resolver.resolveLayers(basemap.layers));
   }
 
   public async create(rawInput: BasemapWriteInput): Promise<Basemap> {
@@ -159,19 +160,8 @@ class BasemapsManager {
     throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
   }
 
-  private async toOutput(basemap: PersistedBasemap, resolve: SourceResolver = this.resolver.createScope()): Promise<Basemap> {
-    const layers = await Promise.all(basemap.layers.map(async (layer) => this.toOutputLayer(layer, resolve)));
-    return assembleBasemap(basemap, layers);
-  }
-
-  private async toOutputLayer(layer: BasemapLayerInput, resolve: SourceResolver): Promise<BasemapLayerOutput> {
-    const source = await resolve(layer.source);
-    return { id: layer.id, order: layer.order, opacity: layer.opacity, shouldBeUsedInModelDraping: layer.shouldBeUsedInModelDraping, source };
-  }
-
   private async resolveForWrite(layers: BasemapLayerInput[]): Promise<BasemapLayerOutput[]> {
-    const resolve = this.resolver.createScope({ strict: true });
-    const resolvedLayers = await Promise.all(layers.map(async (layer) => this.toOutputLayer(layer, resolve)));
+    const resolvedLayers = await this.resolver.resolveLayers(layers, { strict: true });
 
     const unresolved = resolvedLayers.filter((layer) => layer.source.status === Status.UNRESOLVED);
     if (unresolved.length > 0) {

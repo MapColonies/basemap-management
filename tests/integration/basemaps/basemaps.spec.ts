@@ -54,8 +54,13 @@ describe('basemaps', () => {
   let requestSender: RequestSender<paths, operations>;
   let configServerClient: InMemoryConfigServerClient;
   const rasterCatalogClient: IRasterCatalogClient = {
-    resolveLayer: async (_domain, { productId, productType }) =>
-      Promise.resolve(RESOLVED_LAYER.productId === productId && RESOLVED_LAYER.productType === productType ? RESOLVED_LAYER : null),
+    resolveLayers: async (uniqueness) =>
+      Promise.resolve(
+        uniqueness.map(({ productId, productType }) => ({
+          status: 'fulfilled',
+          value: RESOLVED_LAYER.productId === productId && RESOLVED_LAYER.productType === productType ? RESOLVED_LAYER : null,
+        }))
+      ),
   };
   let mapServerCapabilities: CapabilityWMTS[];
   const mapServerClient: IMapServerCapabilitiesClient = {
@@ -845,8 +850,11 @@ describe('basemaps', () => {
 
     it('should return 502, distinct from a 400, when the Raster Catalog cannot be reached', async () => {
       const thumbnail = readyThumbnail();
-      const originalResolveLayer = rasterCatalogClient.resolveLayer;
-      rasterCatalogClient.resolveLayer = async () => Promise.reject(new UpstreamServiceError('Raster PyCSW request failed: ECONNREFUSED'));
+      const originalResolveLayers = rasterCatalogClient.resolveLayers;
+      rasterCatalogClient.resolveLayers = async (uniqueness) =>
+        Promise.resolve(
+          uniqueness.map(() => ({ status: 'rejected', reason: new UpstreamServiceError('Raster PyCSW request failed: ECONNREFUSED') }))
+        );
 
       const response = await requestSender.createBasemap({
         requestBody: { name: 'Unreachable', thumbnail, isCurrent: false, isForPreview: false, layers: [catalogLayer('l1', EXISTING)] },
@@ -855,7 +863,7 @@ describe('basemaps', () => {
       expect(response.status).toBe(httpStatusCodes.BAD_GATEWAY);
       expect(configServerClient.document.basemaps).toEqual([]);
 
-      rasterCatalogClient.resolveLayer = originalResolveLayer;
+      rasterCatalogClient.resolveLayers = originalResolveLayers;
     });
   });
 });

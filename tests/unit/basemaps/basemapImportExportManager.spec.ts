@@ -44,9 +44,8 @@ describe('BasemapImportExportManager', () => {
   beforeEach(async () => {
     const logger = await jsLogger({ enabled: false });
     rasterCatalogClient = {
-      // eslint-disable-next-line @typescript-eslint/require-await
-      resolveLayer: vi.fn(async (_domain: Domain.RASTER, uniqueness: { productId: string }) =>
-        uniqueness.productId === KNOWN_PRODUCT_ID ? RESOLVED_LAYER : null
+      resolveLayers: vi.fn<IRasterCatalogClient['resolveLayers']>(async (uniqueness) =>
+        Promise.allSettled(uniqueness.map(async ({ productId }) => Promise.resolve(productId === KNOWN_PRODUCT_ID ? RESOLVED_LAYER : null)))
       ),
     };
     const mapServerClient: IMapServerCapabilitiesClient = { getCapabilities: async () => Promise.resolve([CAPABILITY]) };
@@ -68,7 +67,7 @@ describe('BasemapImportExportManager', () => {
         },
       ],
     });
-    vi.mocked(rasterCatalogClient.resolveLayer).mockClear();
+    vi.mocked(rasterCatalogClient.resolveLayers).mockClear();
   });
 
   describe('#exportBasemap', () => {
@@ -84,7 +83,7 @@ describe('BasemapImportExportManager', () => {
       const manifest = JSON.parse(await zip.file('basemap.json')!.async('string')) as { layers: { source: unknown }[] };
 
       expect(manifest.layers[0]?.source).toEqual({ type: SourceType.CATALOG_RESOURCE, domain: Domain.RASTER, uniqueness: KNOWN_UNIQUENESS });
-      expect(rasterCatalogClient.resolveLayer).not.toHaveBeenCalled();
+      expect(rasterCatalogClient.resolveLayers).not.toHaveBeenCalled();
 
       vi.unstubAllGlobals();
     });
@@ -452,7 +451,7 @@ describe('BasemapImportExportManager', () => {
           source: { ...portable.layers[0]?.source, status: Status.RESOLVED },
         },
       ]);
-      expect(rasterCatalogClient.resolveLayer).not.toHaveBeenCalled();
+      expect(rasterCatalogClient.resolveLayers).toHaveBeenCalledExactlyOnceWith([]);
     });
   });
 });
