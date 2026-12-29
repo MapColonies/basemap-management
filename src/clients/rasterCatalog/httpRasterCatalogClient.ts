@@ -29,6 +29,11 @@ const PYCSW_KEYS = PycswLayerCatalogRecord.getPyCSWMappings();
 
 type RawRecord = Record<string, unknown>;
 
+interface SearchResults {
+  $?: { numberOfRecordsMatched?: string };
+  [RASTER_TYPENAME]?: RawRecord | RawRecord[];
+}
+
 class RasterCatalogUnavailableError extends UpstreamServiceError {}
 
 function isValidRasterRecord(record: LayerRasterRecord): boolean {
@@ -40,18 +45,6 @@ function describeError(error: unknown): string {
     return String(error);
   }
   return error.cause !== undefined ? `${String(error)}: ${describeError(error.cause)}` : String(error);
-}
-
-function extractRawRecords(response: unknown): RawRecord[] {
-  const data = (response as RawRecord | undefined)?.[RASTER_TYPENAME];
-  if (data === undefined) {
-    return [];
-  }
-  return (Array.isArray(data) ? data : [data]) as RawRecord[];
-}
-
-function extractMatchedCount(response: unknown): number {
-  return Number((response as { $?: { numberOfRecordsMatched?: string } } | undefined)?.$?.numberOfRecordsMatched);
 }
 
 function isSameIgnoringCase(rawValue: unknown, value: string): boolean {
@@ -81,23 +74,23 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
       const passthroughHeaders = Object.fromEntries(Object.entries(headers ?? {}).filter(([key]) => key.toLowerCase() !== 'content-length'));
       const requestHeaders =
         injection === 'header' ? { ...passthroughHeaders, [accessToken.attributeName]: accessToken.tokenValue } : passthroughHeaders;
-      let status: number;
-      try {
-        const response = await fetch(requestUrl, {
-          method,
-          headers: requestHeaders,
-          body: data,
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (response.ok) {
-          return { data: await response.text() };
-        }
-        status = response.status;
-      } catch (error) {
+      const failAsUnavailable = (error: unknown): never => {
         throw new RasterCatalogUnavailableError(this.describeFailure(error));
+      };
+      const response = await fetch(requestUrl, {
+        method,
+        headers: requestHeaders,
+        body: data,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }).catch(failAsUnavailable);
+      if (response.ok) {
+        return { data: await response.text().catch(failAsUnavailable) };
       }
-      const failure = this.describeFailure(new Error(`HTTP ${status}`));
-      throw UNAVAILABLE_STATUSES.includes(status) ? new RasterCatalogUnavailableError(failure) : new UpstreamServiceError(failure);
+      const statusError = new Error(`HTTP ${response.status}`);
+      if (UNAVAILABLE_STATUSES.includes(response.status)) {
+        return failAsUnavailable(statusError);
+      }
+      throw statusError;
     };
     this.requestExecutor = requestExecutor;
   }
@@ -129,18 +122,18 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
     try {
       this.cswClient ??= new CswClient(this.rasterCatalogUrl, this.requestExecutor);
       const maxRecords = productIds.length * RASTER_PRODUCT_TYPES.length;
-      const response: unknown = await this.cswClient.GetRecords(RASTER_OUTPUT_SCHEMA, START_INDEX, maxRecords, {
+      const response = (await this.cswClient.GetRecords(RASTER_OUTPUT_SCHEMA, START_INDEX, maxRecords, {
         filter: productIds.map((productId) => ({ field: 'mc:productId', eq: productId, or: true })),
-      });
+      })) as SearchResults | undefined;
 
-      const records = extractRawRecords(response);
-      const matchedCount = extractMatchedCount(response);
+      const records = [response?.[RASTER_TYPENAME] ?? []].flat();
+      const matchedCount = Number(response?.$?.numberOfRecordsMatched);
       if (Number.isNaN(matchedCount) || records.length < matchedCount) {
         throw new Error(`Incomplete response, ${records.length} records returned out of ${matchedCount} matched`);
       }
       return records;
     } catch (error) {
-      const failure = error instanceof UpstreamServiceError ? error : new UpstreamServiceError(this.describeFailure(error));
+      const failure = error instanceof RasterCatalogUnavailableError ? error : new UpstreamServiceError(this.describeFailure(error));
       this.logger.warn({ msg: 'Raster catalog query failed', err: failure, productIds });
       throw failure;
     }

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { jsLogger } from '@map-colonies/js-logger';
-import { describe, beforeAll, beforeEach, afterAll, afterEach, it, expect } from 'vitest';
+import { describe, beforeAll, beforeEach, afterAll, afterEach, it, expect, vi } from 'vitest';
 import { trace } from '@opentelemetry/api';
 import request from 'supertest';
 import type { Application } from 'express';
@@ -110,6 +110,7 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
   let mapProxy: http.Server;
   let mapProxyUrl: string;
   let mapProxyRequests: number;
+  let isMapProxyHanging: boolean;
   let tempDir: string;
   let configServerClient: IConfigServerClient;
 
@@ -123,6 +124,9 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
     });
     [mapProxy, mapProxyUrl] = await startServer((_body, res) => {
       mapProxyRequests += 1;
+      if (isMapProxyHanging) {
+        return;
+      }
       res.end(CAPABILITIES_XML);
     });
   });
@@ -131,10 +135,13 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
     pycswBatches = [];
     pycswStatus = (): number => 200;
     mapProxyRequests = 0;
+    isMapProxyHanging = false;
     tempDir = mkdtempSync(path.join(tmpdir(), 'bmm-resolution-'));
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    mapProxy.closeAllConnections();
     rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -286,6 +293,35 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
 
     expect(updated.status).toBe(502);
     await expect(storedBasemaps()).resolves.toEqual(before);
+  });
+
+  it('should leave only catalog layers unresolved when MapProxy times out, and refuse to save them', async () => {
+    isMapProxyHanging = true;
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(1000));
+    const app = await start([basemapOf(0, [catalogLayer('Product_1', 0), externalLayer('kept', 1), catalogLayer('missing', 2)])]);
+    const before = structuredClone(await storedBasemaps());
+
+    const list = await request(app).get('/basemaps');
+
+    expect(list.status).toBe(200);
+    expect(statuses(list.body as Basemap[])).toEqual([Status.UNRESOLVED, Status.RESOLVED, Status.UNRESOLVED]);
+    expect(mapProxyRequests).toBe(1);
+
+    const refused = await request(app)
+      .post('/basemaps')
+      .send(writeInput([catalogLayer('Product_1', 0), externalLayer('x', 1)]));
+
+    expect(refused.status).toBe(400);
+    await expect(storedBasemaps()).resolves.toEqual(before);
+
+    mapProxyRequests = 0;
+    const externalOnly = await request(app)
+      .post('/basemaps')
+      .send(writeInput([externalLayer('x', 0)]));
+
+    expect(externalOnly.status).toBe(201);
+    expect(mapProxyRequests).toBe(0);
   });
 
   it('should still write when the failed batch is fully recovered by individual lookups', async () => {

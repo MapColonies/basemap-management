@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { jsLogger, type Logger } from '@map-colonies/js-logger';
-import { describe, afterAll, beforeAll, beforeEach, it, expect, vi } from 'vitest';
+import { describe, afterAll, afterEach, beforeAll, beforeEach, it, expect, vi } from 'vitest';
 import { HttpMapServerCapabilitiesClient } from '@src/clients/mapServer/httpMapServerCapabilitiesClient';
 import type { IBasemapManagementEnv } from '@src/common/env';
 
@@ -153,6 +153,74 @@ describe('HttpMapServerCapabilitiesClient', () => {
       await vi.waitFor(() => expect(output()).toContain('Internal Server Error'));
 
       expect(output()).not.toContain(TOKEN);
+    });
+  });
+
+  describe('timeout', () => {
+    let stallingServer: http.Server;
+    let stallingUrl: string;
+    let stall: (res: http.ServerResponse) => void;
+    let requestCount: number;
+
+    beforeEach(async () => {
+      requestCount = 0;
+      stallingServer = http.createServer((_req, res) => {
+        requestCount += 1;
+        stall(res);
+      });
+      await new Promise<void>((resolve) => stallingServer.listen(0, '127.0.0.1', resolve));
+      stallingUrl = `http://127.0.0.1:${(stallingServer.address() as AddressInfo).port}`;
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      stallingServer.closeAllConnections();
+      await new Promise<void>((resolve) => stallingServer.close(() => resolve()));
+    });
+
+    const stalls: [string, (res: http.ServerResponse) => void][] = [
+      ['no response arrives', (): void => undefined],
+      ['the response body stalls', (res): void => void res.writeHead(200).write('<Capabilities>')],
+      [
+        'the response body keeps arriving too slowly',
+        (res): void => {
+          const interval = setInterval(() => res.write(' '), 10);
+          res.on('close', () => clearInterval(interval));
+        },
+      ],
+    ];
+
+    it.each(stalls)('should time out once, without retrying or exposing the token, when %s', async (_reason, stallResponse) => {
+      stall = stallResponse;
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(500));
+      const { logger, output } = await capturingLogger();
+      const client = new HttpMapServerCapabilitiesClient(envWith(stallingUrl, { tokenValue: TOKEN }), logger);
+
+      const error = (await client.getCapabilities().catch((err: unknown) => err)) as Error;
+
+      expect(error).toMatchObject({ statusCode: 502, message: 'MapProxy capabilities request timed out after 8000 ms' });
+      expect(timeoutSpy).toHaveBeenCalledExactlyOnceWith(8000);
+      expect(requestCount).toBe(1);
+
+      await vi.waitFor(() => expect(output()).toContain('canceled'));
+
+      expect(`${error.stack}${output()}`).not.toContain(TOKEN);
+    });
+
+    it('should give every request its own time limit', async () => {
+      stall = (res): void => void setTimeout(() => res.end(XML), 200);
+      const expired = AbortSignal.abort();
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      vi.spyOn(AbortSignal, 'timeout')
+        .mockImplementationOnce((ms) => timeout(ms))
+        .mockImplementationOnce(() => expired);
+      const client = new HttpMapServerCapabilitiesClient(envWith(stallingUrl), await jsLogger({ enabled: false }));
+
+      const results = await Promise.allSettled([client.getCapabilities(), client.getCapabilities()]);
+
+      expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+      await expect(client.getCapabilities()).resolves.toHaveLength(1);
     });
   });
 

@@ -2,11 +2,13 @@ import { inject, injectable } from 'tsyringe';
 import type { Logger } from '@map-colonies/js-logger';
 import { WmtsClient, type CapabilityWMTS } from '@map-colonies/wmts-client';
 import { SERVICES } from '@common/constants';
+import { UpstreamServiceError } from '@common/errors';
 import type { IBasemapManagementEnv } from '@common/env';
 import { createRedactor, getTokenInjection, REDACTED, withTokenQueryParam } from '../accessToken';
 import type { IMapServerCapabilitiesClient } from './mapServerCapabilitiesClient';
 
 const WMTS_CAPABILITIES_PATH = '/wmts/1.0.0/WMTSCapabilities.xml';
+const REQUEST_TIMEOUT_MS = 8000;
 
 function injectWmtsPath(urlString: string): string {
   const url = new URL(urlString);
@@ -35,6 +37,19 @@ function createRedactingLogger(logger: Logger, redact: (value: string) => string
   );
 }
 
+class TimeLimitedWmtsClient extends WmtsClient {
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  public override async GetCapabilities(): Promise<CapabilityWMTS[]> {
+    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    this.axiosOptions = { ...this.axiosOptions, signal };
+    try {
+      return await super.GetCapabilities();
+    } catch (error) {
+      throw signal.aborted ? new UpstreamServiceError(`MapProxy capabilities request timed out after ${REQUEST_TIMEOUT_MS} ms`) : error;
+    }
+  }
+}
+
 @injectable()
 export class HttpMapServerCapabilitiesClient implements IMapServerCapabilitiesClient {
   private readonly wmtsClient: WmtsClient;
@@ -51,7 +66,7 @@ export class HttpMapServerCapabilitiesClient implements IMapServerCapabilitiesCl
     if (URL.canParse(mapServer.url)) {
       capabilitiesUrl = injectWmtsPath(injection === 'queryParam' ? withTokenQueryParam(mapServer.url, accessToken) : mapServer.url);
     }
-    this.wmtsClient = new WmtsClient(createRedactingLogger(logger, this.redact), capabilitiesUrl);
+    this.wmtsClient = new TimeLimitedWmtsClient(createRedactingLogger(logger, this.redact), capabilitiesUrl);
   }
 
   public async getCapabilities(): Promise<CapabilityWMTS[]> {
