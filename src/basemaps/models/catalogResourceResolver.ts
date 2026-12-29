@@ -4,6 +4,7 @@ import type { Logger } from '@map-colonies/js-logger';
 import { SourceType } from '@map-colonies/app-shared';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { SERVICES } from '@common/constants';
+import { UpstreamServiceError, ValidationError } from '@common/errors';
 import { RASTER_CATALOG_CLIENT, type IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import { MAP_SERVER_CAPABILITIES_CLIENT, type IMapServerCapabilitiesClient } from '@src/clients/mapServer/mapServerCapabilitiesClient';
 import type { LayerRasterRecord } from './catalogTypes';
@@ -34,6 +35,16 @@ function findWmtsLinkName(layer: LayerRasterRecord): string | undefined {
   return undefined;
 }
 
+function describeCatalogLayers(layers: BasemapLayerInput[]): string {
+  return layers
+    .flatMap(({ id, source }) =>
+      source.type === SourceType.CATALOG_RESOURCE
+        ? [`layer "${id}" (productId "${source.uniqueness.productId}", productType "${source.uniqueness.productType}")`]
+        : []
+    )
+    .join('; ');
+}
+
 @injectable()
 export class CatalogResourceResolver {
   public constructor(
@@ -43,17 +54,30 @@ export class CatalogResourceResolver {
   ) {}
 
   public async resolveLayers(layers: BasemapLayerInput[], options: { strict?: boolean } = {}): Promise<BasemapLayerOutput[]> {
-    const records = await this.fetchRecords(layers, options.strict === true);
-    const hasWmtsRecord = [...records.values()].some((record) => record !== null && findWmtsLinkName(record) !== undefined);
-    const capabilities = hasWmtsRecord ? await this.fetchCapabilities() : [];
+    const strict = options.strict === true;
+    const records = await this.fetchRecords(layers, strict);
+    const missing = layers.filter(({ source }) => records.get(source) === null);
+    if (strict && missing.length > 0) {
+      throw new ValidationError(`The following catalog resource layers do not exist in the raster catalog: ${describeCatalogLayers(missing)}`);
+    }
 
-    return layers.map(({ id, order, opacity, shouldBeUsedInModelDraping, source }) => ({
+    const hasWmtsRecord = [...records.values()].some((record) => record !== null && findWmtsLinkName(record) !== undefined);
+    const capabilities = hasWmtsRecord ? await this.fetchCapabilities(layers, strict) : [];
+
+    const resolved = layers.map(({ id, order, opacity, shouldBeUsedInModelDraping, source }) => ({
       id,
       order,
       opacity,
       shouldBeUsedInModelDraping,
       source: this.toOutputSource(source, records, capabilities),
     }));
+    const unpublished = layers.filter((_, index) => resolved[index]?.source.status === Status.UNRESOLVED);
+    if (strict && unpublished.length > 0) {
+      throw new ValidationError(
+        `The following catalog resource layers have no matching WMTS layer in MapProxy: ${describeCatalogLayers(unpublished)}`
+      );
+    }
+    return resolved;
   }
 
   private async fetchRecords(layers: BasemapLayerInput[], strict: boolean): Promise<Map<BasemapLayerSourceInput, LayerRasterRecord | null>> {
@@ -74,11 +98,20 @@ export class CatalogResourceResolver {
     return records;
   }
 
-  private async fetchCapabilities(): Promise<CapabilityWMTS[]> {
-    return this.mapServerClient.getCapabilities().catch((error: unknown) => {
-      this.logger.warn({ msg: 'MapProxy capabilities unavailable - catalog layers will be returned as unresolved', err: error });
+  private async fetchCapabilities(layers: BasemapLayerInput[], strict: boolean): Promise<CapabilityWMTS[]> {
+    try {
+      return await this.mapServerClient.getCapabilities();
+    } catch (error) {
+      this.logger.warn({ msg: 'MapProxy capabilities unavailable - catalog layers cannot be resolved', err: error });
+      if (strict) {
+        const reason = error instanceof UpstreamServiceError ? error.message : 'MapProxy capabilities are unavailable';
+        throw new UpstreamServiceError(`${reason}. The following catalog resource layers could not be verified: ${describeCatalogLayers(layers)}`, {
+          cause: error,
+          expose: true,
+        });
+      }
       return [];
-    });
+    }
   }
 
   private toOutputSource(

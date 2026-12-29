@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { jsLogger, type Logger } from '@map-colonies/js-logger';
 import { describe, afterAll, afterEach, beforeAll, beforeEach, it, expect, vi } from 'vitest';
 import { HttpMapServerCapabilitiesClient } from '@src/clients/mapServer/httpMapServerCapabilitiesClient';
@@ -54,12 +55,13 @@ describe('HttpMapServerCapabilitiesClient', () => {
   let baseUrl: string;
   let requestedPaths: string[];
   let responseStatus: number;
+  let responseBody: string;
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       requestedPaths.push(req.url ?? '');
       res.writeHead(responseStatus, { 'Content-Type': 'text/xml' });
-      res.end(responseStatus === 200 ? XML : '');
+      res.end(responseStatus === 200 ? responseBody : '');
     });
     await new Promise<void>((resolve) => server.listen(0, resolve));
     const { port } = server.address() as AddressInfo;
@@ -69,6 +71,7 @@ describe('HttpMapServerCapabilitiesClient', () => {
   beforeEach(() => {
     requestedPaths = [];
     responseStatus = 200;
+    responseBody = XML;
   });
 
   afterAll(async () => {
@@ -135,8 +138,12 @@ describe('HttpMapServerCapabilitiesClient', () => {
 
       const error = (await client.getCapabilities().catch((err: unknown) => err)) as Error;
 
-      expect(error).toBeInstanceOf(Error);
-      expect(`${error.message}\n${error.stack}\n${JSON.stringify(error)}`).not.toContain(TOKEN);
+      expect(error).toMatchObject({
+        statusCode: 502,
+        message: 'MapProxy capabilities could not be retrieved',
+        cause: { message: expect.stringContaining(`status code ${status}`) as unknown },
+      });
+      expect(inspect(error)).not.toContain(TOKEN);
       expect(requestedPaths).toEqual([`/wmts/1.0.0/WMTSCapabilities.xml?token=${TOKEN}`]);
 
       await vi.waitFor(() => expect(output()).toContain(expectedLog));
@@ -148,7 +155,10 @@ describe('HttpMapServerCapabilitiesClient', () => {
       const { logger, output } = await capturingLogger();
       const client = new HttpMapServerCapabilitiesClient(envWith('http://127.0.0.1:1', { tokenValue: TOKEN }), logger);
 
-      await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
+      await expect(client.getCapabilities()).rejects.toMatchObject({
+        statusCode: 502,
+        cause: { message: expect.stringContaining('ECONNREFUSED') as unknown },
+      });
 
       await vi.waitFor(() => expect(output()).toContain('Internal Server Error'));
 
@@ -224,22 +234,26 @@ describe('HttpMapServerCapabilitiesClient', () => {
     });
   });
 
-  it('should throw on a non-ok response', async () => {
-    responseStatus = 503;
+  it.each([
+    ['an empty body', '', 'MapProxy returned no usable WMTS capabilities'],
+    ['an HTML page', '<html><body>Login</body></html>', 'MapProxy returned no usable WMTS capabilities'],
+    ['an exception report', '<ExceptionReport><Exception/></ExceptionReport>', 'MapProxy returned no usable WMTS capabilities'],
+    [
+      'only invalid layers',
+      '<Capabilities><Contents><Layer><ows:Identifier>a</ows:Identifier></Layer></Contents></Capabilities>',
+      'MapProxy returned no usable WMTS capabilities',
+    ],
+    ['malformed XML', '<Capabilities><unclosed', 'MapProxy capabilities could not be retrieved'],
+  ])('should fail as an upstream error on a successful response with %s', async (_case, body, message) => {
+    responseBody = body;
     const client = new HttpMapServerCapabilitiesClient(envWith(baseUrl), await jsLogger({ enabled: false }));
 
-    await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
-  });
-
-  it('should throw when the request itself fails', async () => {
-    const client = new HttpMapServerCapabilitiesClient(envWith('http://127.0.0.1:1'), await jsLogger({ enabled: false }));
-
-    await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
+    await expect(client.getCapabilities()).rejects.toMatchObject({ statusCode: 502, message });
   });
 
   it('should keep failing (not throwing at construction) when no URL is configured', async () => {
     const client = new HttpMapServerCapabilitiesClient(envWith(''), await jsLogger({ enabled: false }));
 
-    await expect(client.getCapabilities()).rejects.toBeDefined();
+    await expect(client.getCapabilities()).rejects.toMatchObject({ statusCode: 502 });
   });
 });

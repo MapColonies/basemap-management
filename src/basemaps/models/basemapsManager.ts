@@ -3,22 +3,14 @@ import type { Logger } from '@map-colonies/js-logger';
 import { SourceType } from '@map-colonies/app-shared';
 import { generateBasemapId } from '@map-colonies/app-shared/node';
 import { SERVICES } from '@common/constants';
-import { ConflictError, CorruptPersistedDataError, NotFoundError, ValidationError } from '@common/errors';
+import { ConflictError, CorruptPersistedDataError, NotFoundError } from '@common/errors';
 import { CONFIG_SERVER_CLIENT, type IConfigServerClient, type IConfigServerDocument } from '@src/clients/configServer/configServerClient';
 import { applyDefaultRoles } from './defaultRolePolicy';
 import { findCollectionConflicts, findLayerConflicts } from './basemapInvariants';
 import { validateBasemapWriteInput } from './basemapValidation';
 import { splitPersistedBasemaps, type SplitPersistedBasemaps } from './persistedBasemapValidation';
 import { CatalogResourceResolver } from './catalogResourceResolver';
-import {
-  Status,
-  type Basemap,
-  type BasemapLayerInput,
-  type BasemapLayerOutput,
-  type BasemapWriteInput,
-  type PersistedBasemap,
-  type RasterUniqueness,
-} from './types';
+import { type Basemap, type BasemapLayerInput, type BasemapLayerOutput, type BasemapWriteInput, type PersistedBasemap } from './types';
 
 const BASEMAP_NOT_FOUND_MESSAGE = 'Basemap was not found';
 
@@ -55,7 +47,7 @@ class BasemapsManager {
   public async create(rawInput: BasemapWriteInput): Promise<Basemap> {
     this.logger.info({ msg: 'Creating basemap', name: rawInput.name });
     const input = validateBasemapWriteInput(rawInput);
-    const resolvedLayers = await this.resolveForWrite(input.layers);
+    const resolvedLayers = await this.resolver.resolveLayers(input.layers, { strict: true });
 
     const id = generateBasemapId(input.layers);
 
@@ -91,7 +83,7 @@ class BasemapsManager {
       isForPreview: rawInput.isForPreview,
     });
     const input = validateBasemapWriteInput(rawInput);
-    const resolvedLayers = await this.resolveForWrite(input.layers);
+    const resolvedLayers = await this.resolver.resolveLayers(input.layers, { strict: true });
 
     const nextId = generateBasemapId(input.layers);
 
@@ -158,20 +150,6 @@ class BasemapsManager {
     }
     this.logger.warn({ msg: BASEMAP_NOT_FOUND_MESSAGE, basemapId: id });
     throw new NotFoundError(BASEMAP_NOT_FOUND_MESSAGE);
-  }
-
-  private async resolveForWrite(layers: BasemapLayerInput[]): Promise<BasemapLayerOutput[]> {
-    const resolvedLayers = await this.resolver.resolveLayers(layers, { strict: true });
-
-    const unresolved = resolvedLayers.filter((layer) => layer.source.status === Status.UNRESOLVED);
-    if (unresolved.length > 0) {
-      const descriptions = unresolved.map((layer) => {
-        const { uniqueness } = layer.source as { uniqueness: RasterUniqueness };
-        return `layer "${layer.id}" (productId "${uniqueness.productId}", productType "${uniqueness.productType}")`;
-      });
-      throw new ValidationError(`The following catalog resource layers do not exist in the raster catalog: ${descriptions.join('; ')}`);
-    }
-    return resolvedLayers;
   }
 
   private warnOnCollectionConflicts(rawEntries: readonly unknown[]): void {

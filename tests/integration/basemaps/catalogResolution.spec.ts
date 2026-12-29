@@ -110,7 +110,7 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
   let mapProxy: http.Server;
   let mapProxyUrl: string;
   let mapProxyRequests: number;
-  let isMapProxyHanging: boolean;
+  let respondFromMapProxy: (res: http.ServerResponse) => void;
   let tempDir: string;
   let configServerClient: IConfigServerClient;
 
@@ -124,10 +124,7 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
     });
     [mapProxy, mapProxyUrl] = await startServer((_body, res) => {
       mapProxyRequests += 1;
-      if (isMapProxyHanging) {
-        return;
-      }
-      res.end(CAPABILITIES_XML);
+      respondFromMapProxy(res);
     });
   });
 
@@ -135,12 +132,13 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
     pycswBatches = [];
     pycswStatus = (): number => 200;
     mapProxyRequests = 0;
-    isMapProxyHanging = false;
+    respondFromMapProxy = (res): void => void res.end(CAPABILITIES_XML);
     tempDir = mkdtempSync(path.join(tmpdir(), 'bmm-resolution-'));
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     mapProxy.closeAllConnections();
     rmSync(tempDir, { recursive: true, force: true });
   });
@@ -295,8 +293,14 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
     await expect(storedBasemaps()).resolves.toEqual(before);
   });
 
-  it('should leave only catalog layers unresolved when MapProxy times out, and refuse to save them', async () => {
-    isMapProxyHanging = true;
+  it.each<[string, (res: http.ServerResponse) => void, string]>([
+    ['times out', (): void => undefined, 'MapProxy capabilities request timed out after 8000 ms'],
+    ['answers 503', (res): void => void res.writeHead(503).end(), 'MapProxy capabilities could not be retrieved'],
+    ['drops the connection', (res): void => void res.destroy(), 'MapProxy capabilities could not be retrieved'],
+    ['answers with an HTML page', (res): void => void res.end('<html></html>'), 'MapProxy returned no usable WMTS capabilities'],
+  ])('should leave only catalog layers unresolved when MapProxy %s, and refuse to save them until it recovers', async (_case, fail, reason) => {
+    respondFromMapProxy = fail;
+    vi.stubEnv('NODE_ENV', 'production');
     const timeout = AbortSignal.timeout.bind(AbortSignal);
     vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(1000));
     const app = await start([basemapOf(0, [catalogLayer('Product_1', 0), externalLayer('kept', 1), catalogLayer('missing', 2)])]);
@@ -308,11 +312,16 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
     expect(statuses(list.body as Basemap[])).toEqual([Status.UNRESOLVED, Status.RESOLVED, Status.UNRESOLVED]);
     expect(mapProxyRequests).toBe(1);
 
-    const refused = await request(app)
-      .post('/basemaps')
-      .send(writeInput([catalogLayer('Product_1', 0), externalLayer('x', 1)]));
+    const input = writeInput([catalogLayer('Product_1', 0), externalLayer('x', 1)]);
+    const expectedBody = {
+      message: `${reason}. The following catalog resource layers could not be verified: layer "layer-0" (productId "Product_1", productType "Orthophoto")`,
+    };
+    for (const refused of [await request(app).post('/basemaps').send(input), await request(app).put('/basemaps/basemap-0').send(input)]) {
+      expect(refused.status).toBe(502);
+      expect(refused).toSatisfyApiSpec();
+      expect(refused.body).toEqual(expectedBody);
+    }
 
-    expect(refused.status).toBe(400);
     await expect(storedBasemaps()).resolves.toEqual(before);
 
     mapProxyRequests = 0;
@@ -322,6 +331,35 @@ describe.each(['regular', 'fallback'] as const)('catalog resolution in %s mode',
 
     expect(externalOnly.status).toBe(201);
     expect(mapProxyRequests).toBe(0);
+
+    respondFromMapProxy = (res): void => void res.end(CAPABILITIES_XML);
+    const retried = await request(app).post('/basemaps').send(input);
+
+    expect(retried.status).toBe(201);
+    expect(statuses([retried.body as Basemap])).toEqual([Status.RESOLVED, Status.RESOLVED]);
+  });
+
+  it('should refuse with 400 a layer missing from the raster catalog, and one missing from valid MapProxy capabilities', async () => {
+    respondFromMapProxy = (res): void => void res.end(CAPABILITIES_XML.replace('Product_1-Orthophoto', 'renamed'));
+    const app = await start([]);
+
+    const missing = await request(app)
+      .post('/basemaps')
+      .send(writeInput([catalogLayer('unknown', 0)]));
+
+    expect(missing.status).toBe(400);
+    expect((missing.body as { message: string }).message).toContain('do not exist in the raster catalog: layer "layer-0"');
+    expect(mapProxyRequests).toBe(0);
+
+    const unpublished = await request(app)
+      .post('/basemaps')
+      .send(writeInput([catalogLayer('Product_1', 0), catalogLayer('Product_2', 1)]));
+
+    expect(unpublished.status).toBe(400);
+    expect((unpublished.body as { message: string }).message).toBe(
+      'The following catalog resource layers have no matching WMTS layer in MapProxy: layer "layer-0" (productId "Product_1", productType "Orthophoto")'
+    );
+    await expect(storedBasemaps()).resolves.toEqual([]);
   });
 
   it('should still write when the failed batch is fully recovered by individual lookups', async () => {

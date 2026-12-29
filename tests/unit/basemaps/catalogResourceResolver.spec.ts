@@ -3,6 +3,7 @@ import { describe, beforeEach, it, expect, vi } from 'vitest';
 import type { CapabilityWMTS } from '@map-colonies/wmts-client';
 import { Domain, ProductType } from '@map-colonies/types';
 import { SourceType } from '@map-colonies/app-shared';
+import { UpstreamServiceError } from '@common/errors';
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
 import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
 import { Status, type BasemapLayerInput, type BasemapLayerSourceOutput, type CatalogResourceLayerSource } from '@src/basemaps/models/types';
@@ -108,10 +109,22 @@ describe('CatalogResourceResolver', () => {
       });
     });
 
-    it('should still return UNRESOLVED (rather than rejecting) when the record is simply not found', async () => {
-      rasterCatalogClient.resolveLayers.mockResolvedValue([NOT_FOUND]);
+    it('should reject with 400, naming only the missing layers, without asking MapProxy', async () => {
+      rasterCatalogClient.resolveLayers.mockResolvedValue([FOUND, NOT_FOUND, NOT_FOUND]);
+      mapServerClient.getCapabilities.mockRejectedValue(new UpstreamServiceError('MapProxy is down'));
+      const layers = [
+        layerOf(CATALOG_SOURCE, 'found'),
+        layerOf({ ...CATALOG_SOURCE }, 'missing-1'),
+        layerOf(EXTERNAL_SOURCE, 'external'),
+        layerOf({ ...CATALOG_SOURCE }, 'missing-2'),
+      ];
 
-      await expect(resolveSource(CATALOG_SOURCE, { strict: true })).resolves.toEqual(UNRESOLVED);
+      await expect(resolver.resolveLayers(layers, { strict: true })).rejects.toMatchObject({
+        statusCode: 400,
+        message:
+          'The following catalog resource layers do not exist in the raster catalog: layer "missing-1" (productId "12345", productType "Orthophoto"); layer "missing-2" (productId "12345", productType "Orthophoto")',
+      });
+      expect(mapServerClient.getCapabilities).not.toHaveBeenCalled();
     });
 
     it('should reject (does not fold into UNRESOLVED) when the lookup itself fails', async () => {
@@ -120,10 +133,33 @@ describe('CatalogResourceResolver', () => {
       await expect(resolveSource(CATALOG_SOURCE, { strict: true })).rejects.toThrow('Raster PyCSW request failed');
     });
 
-    it('should still return UNRESOLVED when MapProxy (not the Raster Catalog) is unreachable', async () => {
-      mapServerClient.getCapabilities.mockRejectedValue(new Error('ECONNREFUSED'));
+    it('should reject with 502, giving the reason and the catalog layers only, when MapProxy fails', async () => {
+      const failure = new UpstreamServiceError('MapProxy capabilities request timed out after 8000 ms');
+      mapServerClient.getCapabilities.mockRejectedValue(failure);
 
-      await expect(resolveSource(CATALOG_SOURCE, { strict: true })).resolves.toEqual(UNRESOLVED);
+      await expect(
+        resolver.resolveLayers([layerOf(CATALOG_SOURCE, 'catalog'), layerOf(EXTERNAL_SOURCE, 'external')], { strict: true })
+      ).rejects.toMatchObject({
+        statusCode: 502,
+        expose: true,
+        cause: failure,
+        message:
+          'MapProxy capabilities request timed out after 8000 ms. The following catalog resource layers could not be verified: layer "catalog" (productId "12345", productType "Orthophoto")',
+      });
+    });
+
+    it.each<[string, Lookup, CapabilityWMTS[]]>([
+      ['MapProxy has no matching layer', FOUND, [{ ...CAPABILITY, id: 'some-other-layer' }]],
+      ['the record has no WMTS link', { status: 'fulfilled', value: { ...RECORD, links: [] } }, [CAPABILITY]],
+    ])('should reject with 400, without blaming the raster catalog, when %s', async (_case, lookup, capabilities) => {
+      rasterCatalogClient.resolveLayers.mockResolvedValue([lookup]);
+      mapServerClient.getCapabilities.mockResolvedValue(capabilities);
+
+      await expect(resolveSource(CATALOG_SOURCE, { strict: true })).rejects.toMatchObject({
+        statusCode: 400,
+        message:
+          'The following catalog resource layers have no matching WMTS layer in MapProxy: layer "layer-1" (productId "12345", productType "Orthophoto")',
+      });
     });
   });
 

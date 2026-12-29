@@ -141,7 +141,7 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `configServer.url` | `CONFIG_SERVER_URL` | `http://config-server/api` | Config manager API base, **including `/api`** (the service appends `/config`). See [Config-server URL](#config-server-url). |
 | `configServer.configName` | `CONFIG_BASEMAPS_NAME` | `basemaps` | `configName` of the Basemaps document in config-server. |
 | `configServer.schemaId` | `CONFIG_BASEMAPS_SCHEMA_ID` | `https://mapcolonies.com/common/basemaps/v1` | config-server `schemaId` for that document, defined in `@map-colonies/schemas` (see [Config-server schema](#config-server-schema)). |
-| `mapServer.url` | `MAP_SERVER_URL` | `http://mapproxy` (placeholder) | Raster MapProxy base URL. `/wmts/1.0.0/WMTSCapabilities.xml` is appended unless already present; an existing query string is kept. While it is not set to a reachable MapProxy, catalog layers come back `UNRESOLVED` on reads and import validation, and creating or updating a basemap that has any returns `400`. The request times out after 8 seconds. |
+| `mapServer.url` | `MAP_SERVER_URL` | `http://mapproxy` (placeholder) | Raster MapProxy base URL. `/wmts/1.0.0/WMTSCapabilities.xml` is appended unless already present; an existing query string is kept. While it is not set to a reachable MapProxy, catalog layers come back `UNRESOLVED` on reads and import validation, and creating or updating a basemap that has any returns `502`. The request times out after 8 seconds. |
 | `mapServer.exposureType` | - | `ROUTE` | `ROUTE` or `SERVICE`, as the BFF's `mapServices.raster.exposureType`. The token is only sent to a `ROUTE`. |
 | `rasterCatalog.exposureType` | - | `ROUTE` | `ROUTE` or `SERVICE`, as the BFF's `csw.raster.exposureType`. The token is only sent to a `ROUTE`. |
 | `accessToken.attributeName` | `ACCESS_TOKEN_ATTRIBUTE_NAME` | `token` | Same as the BFF. |
@@ -269,7 +269,7 @@ Full contract: [openapi3.yaml](openapi3.yaml), served at `/docs/api/`. All route
 | `GET` | `/basemaps/{basemapId}/export` | Download a portable ZIP (`basemap.json` + thumbnail) | `200` |
 | `POST` | `/basemaps/import/validate` | Validate an export ZIP (`multipart/form-data`, field `package`). Persists nothing. | `200` |
 
-Errors are JSON `{ "message": "..." }`: `400` validation, `404` unknown id, `502` config-server or thumbnail download failure (`UpstreamServiceError`). Request shape is validated by `express-openapi-validator` before any handler runs.
+Errors are JSON `{ "message": "..." }`: `400` validation (including a catalog layer that is missing from the raster catalog or has no matching layer in MapProxy), `404` unknown id, `502` config-server, PyCSW, MapProxy or thumbnail download failure (`UpstreamServiceError`). With `NODE_ENV=production`, 5xx messages are replaced by `Internal Server Error`, except the MapProxy one on create and update, which names the problem and the affected layers. Request shape is validated by `express-openapi-validator` before any handler runs.
 
 Liveness: `GET /liveness` (served at the root, outside `/basemaps`).
 

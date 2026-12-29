@@ -42,11 +42,16 @@ class TimeLimitedWmtsClient extends WmtsClient {
   public override async GetCapabilities(): Promise<CapabilityWMTS[]> {
     const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     this.axiosOptions = { ...this.axiosOptions, signal };
+    let capabilities: CapabilityWMTS[];
     try {
-      return await super.GetCapabilities();
+      capabilities = await super.GetCapabilities();
     } catch (error) {
       throw signal.aborted ? new UpstreamServiceError(`MapProxy capabilities request timed out after ${REQUEST_TIMEOUT_MS} ms`) : error;
     }
+    if (capabilities.length === 0) {
+      throw new UpstreamServiceError('MapProxy returned no usable WMTS capabilities');
+    }
+    return capabilities;
   }
 }
 
@@ -73,13 +78,10 @@ export class HttpMapServerCapabilitiesClient implements IMapServerCapabilitiesCl
     try {
       return await this.wmtsClient.GetCapabilities();
     } catch (error) {
-      if (error instanceof Error) {
-        error.message = this.redact(error.message);
-        if (error.stack !== undefined) {
-          error.stack = this.redact(error.stack);
-        }
+      if (error instanceof UpstreamServiceError) {
+        throw error;
       }
-      throw error;
+      throw new UpstreamServiceError('MapProxy capabilities could not be retrieved', { cause: new Error(this.redact(String(error))) });
     }
   }
 }
