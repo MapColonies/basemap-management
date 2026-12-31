@@ -69,8 +69,6 @@ export class HttpRasterCatalogClient implements IRasterCatalogClient {
     const requestExecutor: IRequestExecutor = async (url, method, params) => {
       const { data, headers } = params as { data?: string; headers?: Record<string, string> };
       const requestUrl = injection === 'queryParam' && URL.canParse(url) ? withTokenQueryParam(url, accessToken) : url;
-      // csw-client sets Content-Length itself (as the XML string's UTF-16 length, not its UTF-8 byte
-      // length), which fetch's own body handling both gets right and requires to be absent - so drop it.
       const passthroughHeaders = Object.fromEntries(Object.entries(headers ?? {}).filter(([key]) => key.toLowerCase() !== 'content-length'));
       const requestHeaders =
         injection === 'header' ? { ...passthroughHeaders, [accessToken.attributeName]: accessToken.tokenValue } : passthroughHeaders;
