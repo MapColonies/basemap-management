@@ -4,8 +4,8 @@ import type { HttpError } from '@map-colonies/error-express-handler';
 export class AppHttpError extends Error implements HttpError {
   public readonly statusCode: StatusCodes;
 
-  public constructor(statusCode: StatusCodes, message: string) {
-    super(message);
+  public constructor(statusCode: StatusCodes, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.statusCode = statusCode;
     this.name = new.target.name;
   }
@@ -30,8 +30,11 @@ export class ConflictError extends AppHttpError {
 }
 
 export class UpstreamServiceError extends AppHttpError {
-  public constructor(message: string) {
-    super(StatusCodes.BAD_GATEWAY, message);
+  public readonly expose: boolean;
+
+  public constructor(message: string, { expose = false, ...options }: ErrorOptions & { expose?: boolean } = {}) {
+    super(StatusCodes.BAD_GATEWAY, message, options);
+    this.expose = expose;
   }
 }
 

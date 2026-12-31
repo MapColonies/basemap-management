@@ -46,7 +46,7 @@ const TOKEN = 'fallback-mode-test-token';
 const FIXTURE_BASE_MAPS = JSON.stringify(FALLBACK_BASEMAPS);
 
 function cswResponseXml(requestBody: string): string {
-  const matches = requestBody.includes(FIXTURE_CATALOG_PRODUCT.productId) && requestBody.includes(FIXTURE_CATALOG_PRODUCT.productType);
+  const matches = requestBody.includes(FIXTURE_CATALOG_PRODUCT.productId);
   const record = `<mc:MCRasterRecord>
     <mc:id>${RECORD_ID}</mc:id>
     <mc:productId>${FIXTURE_CATALOG_PRODUCT.productId}</mc:productId>
@@ -352,7 +352,7 @@ describe('FALLBACK_MODE', () => {
         expect(capabilities).toMatchObject({ id: WMTS_LAYER_ID, url: [{ template: TILE_TEMPLATE }] });
       }
 
-      expect(pycswRequests.length).toBeGreaterThan(0);
+      expect(pycswRequests).toHaveLength(1);
       expect(mapProxyRequests).toEqual([WMTS_CAPABILITIES_PATH]);
     });
 

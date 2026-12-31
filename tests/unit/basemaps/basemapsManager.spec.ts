@@ -9,7 +9,14 @@ import { InMemoryConfigServerClient } from '@src/clients/configServer/inMemoryCo
 import { CatalogResourceResolver } from '@src/basemaps/models/catalogResourceResolver';
 import type { IRasterCatalogClient } from '@src/clients/rasterCatalog/rasterCatalogClient';
 import type { LayerRasterRecord } from '@src/basemaps/models/catalogTypes';
-import { ImageryProtocolType, type Basemap, type BasemapLayerInput, type BasemapWriteInput, type PersistedBasemap } from '@src/basemaps/models/types';
+import {
+  ImageryProtocolType,
+  type Basemap,
+  type BasemapLayerInput,
+  type BasemapWriteInput,
+  type PersistedBasemap,
+  type RasterUniqueness,
+} from '@src/basemaps/models/types';
 
 function fakeLogger(): Logger {
   return { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn(), fatal: vi.fn(), trace: vi.fn() } as unknown as Logger;
@@ -22,9 +29,15 @@ const RESOLVABLE_RECORD: LayerRasterRecord = {
   links: [{ protocol: ImageryProtocolType.WMTS, name: 'resolved-link' }],
 };
 
-async function workingResolver(resolveLayer?: IRasterCatalogClient['resolveLayer']): Promise<CatalogResourceResolver> {
+type LookUp = (uniqueness: RasterUniqueness) => Promise<LayerRasterRecord | null>;
+
+function catalogClientOf(lookUp: LookUp): IRasterCatalogClient {
+  return { resolveLayers: async (uniqueness) => Promise.allSettled(uniqueness.map(lookUp)) };
+}
+
+async function workingResolver(lookUp: LookUp = async () => Promise.resolve(RESOLVABLE_RECORD)): Promise<CatalogResourceResolver> {
   return new CatalogResourceResolver(
-    { resolveLayer: resolveLayer ?? (async () => Promise.resolve(RESOLVABLE_RECORD)) },
+    catalogClientOf(lookUp),
     { getCapabilities: async () => Promise.resolve([{ id: 'resolved-link', format: [], style: [], tileMatrixSet: [], url: [] }]) },
     await jsLogger({ enabled: false })
   );
@@ -254,7 +267,7 @@ describe('BasemapsManager', () => {
 
     it('should reject creating a basemap with a nonexistent catalog resource, without saving', async () => {
       // eslint-disable-next-line @typescript-eslint/require-await
-      const resolver = await workingResolver(async (_domain, uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
+      const resolver = await workingResolver(async (uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
       const rejectingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
 
       await expect(rejectingManager.create(writeInput({ layers: [OTHER_CATALOG_LAYER] }))).rejects.toMatchObject({
@@ -267,7 +280,7 @@ describe('BasemapsManager', () => {
 
     it('should reject the entire write when one of several layers cannot be resolved, even if the others can', async () => {
       // eslint-disable-next-line @typescript-eslint/require-await
-      const resolver = await workingResolver(async (_domain, uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
+      const resolver = await workingResolver(async (uniqueness) => (uniqueness.productId === 'nonexistent' ? null : RESOLVABLE_RECORD));
       const rejectingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
 
       await expect(rejectingManager.create(writeInput({ layers: [CATALOG_LAYER, OTHER_CATALOG_LAYER, EXTERNAL_LAYER] }))).rejects.toMatchObject({
@@ -307,14 +320,14 @@ describe('BasemapsManager', () => {
     });
 
     it('should still return the resolved layer in the response, without a second round of resolution calls', async () => {
-      const resolveLayer = vi.fn(async () => Promise.resolve(RESOLVABLE_RECORD));
-      const resolver = await workingResolver(resolveLayer);
+      const lookUp = vi.fn(async () => Promise.resolve(RESOLVABLE_RECORD));
+      const resolver = await workingResolver(lookUp);
       const resolvingManager = new BasemapsManager(configServerClient, resolver, await jsLogger({ enabled: false }));
 
       const created = await resolvingManager.create(writeInput({ layers: [CATALOG_LAYER] }));
 
       expect(created.layers[0]?.source).toMatchObject({ status: 'RESOLVED', layer: RESOLVABLE_RECORD });
-      expect(resolveLayer).toHaveBeenCalledTimes(1);
+      expect(lookUp).toHaveBeenCalledTimes(1);
     });
   });
 

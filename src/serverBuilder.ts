@@ -12,6 +12,7 @@ import { collectMetricsExpressMiddleware } from '@map-colonies/prometheus';
 import { Registry } from 'prom-client';
 import type { ConfigType } from '@common/config';
 import { SERVICES } from '@common/constants';
+import { UpstreamServiceError } from '@common/errors';
 import type { IBasemapManagementEnv } from '@common/env';
 import { BASEMAPS_ROUTER_SYMBOL } from './basemaps/routes/basemapsRouter';
 
@@ -36,6 +37,15 @@ function rejectOversizedMultipartBody(maxFileSizeBytes: number, logger: Logger) 
     logger.warn({ msg: 'Refused an upload on its declared length', declaredLength, maxFileSizeBytes });
     res.status(httpStatus.REQUEST_TOO_LONG).json({ message: `The uploaded file exceeds the maximum allowed size of ${maxFileSizeBytes} bytes` });
   };
+}
+
+function sendExposedUpstreamError(error: unknown, _req: Request, res: Response, next: NextFunction): void {
+  if (!(error instanceof UpstreamServiceError && error.expose)) {
+    next(error);
+    return;
+  }
+  res.err = error;
+  res.status(error.statusCode).json({ message: error.message });
 }
 
 @injectable()
@@ -101,6 +111,7 @@ export class ServerBuilder {
   }
 
   private registerPostRoutesMiddleware(): void {
+    this.serverInstance.use(sendExposedUpstreamError);
     this.serverInstance.use(getErrorHandlerMiddleware());
   }
 }

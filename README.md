@@ -37,7 +37,7 @@ Three concerns are kept separate:
 | --- | --- | --- |
 | config-server | `HttpConfigServerClient` | Implemented. `GET/POST {CONFIG_SERVER_URL}/config`. |
 | Map server (Raster MapProxy) | `HttpMapServerCapabilitiesClient` | Implemented. Fetches `{MAP_SERVER_URL}/wmts/1.0.0/WMTSCapabilities.xml` once per request. |
-| Raster Catalog | `HttpRasterCatalogClient` | Implemented. Queries Raster PyCSW via `@map-colonies/csw-client`, filtering on `mc:productId` + `mc:productType`, mapping the result with `@map-colonies/mc-model-types`' `PycswLayerCatalogRecord.getPyCSWMappings()`. If `RASTER_CATALOG_URL` is empty or unreachable, the catalog layer's source comes back with `status: 'UNRESOLVED'`. |
+| Raster Catalog | `HttpRasterCatalogClient` | Implemented. Queries Raster PyCSW via `@map-colonies/csw-client`, asking for all the distinct `mc:productId`s of an operation together (in batches of 15), matching the records locally by `productId` + `productType` (case-insensitive), and mapping them with `@map-colonies/mc-model-types`' `PycswLayerCatalogRecord.getPyCSWMappings()`. If a batch fails while PyCSW is up, its product ids are looked up individually once. If PyCSW is not configured or unreachable, the catalog layer's source comes back with `status: 'UNRESOLVED'`. |
 | Thumbnail storage | - | **Not this service's job.** Thumbnail images are uploaded by `catalog-web-app-bff` to data-service; this service only stores and returns the ready `thumbnail.url`. The one exception is `/basemaps/import/validate`, which still extracts the thumbnail binary from the ZIP and returns it base64-encoded. |
 
 Source layout:
@@ -129,10 +129,10 @@ Settings come from two places.
 
 Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` instance and validated with zod; invalid values fail startup with the offending paths (values, including the token, are never echoed). `@map-colonies/config` loads the local files through node-config, so the layering is the same as in `catalog-web-app-bff`:
 
-1. `config/default.json` - local-development defaults (integration MapProxy / PyCSW URLs, no token).
-2. `config/{NODE_ENV}.json` - `production.json` (the Docker image sets `NODE_ENV=production`) and `test.json` reset the MapProxy / PyCSW URLs to `''`, so a deployment that leaves them unset behaves as before (catalog layers `UNRESOLVED`) instead of silently using integration services.
+1. `config/default.json` - the defaults, used in every environment. The MapProxy and PyCSW URLs are placeholders (`http://mapproxy`, `http://raster-catalog`) and there is no token.
+2. `config/{NODE_ENV}.json` - `production.json` (the Docker image sets `NODE_ENV=production`) and `test.json` are empty (`{}`), so they override nothing.
 3. `config/local.json` / `config/local-{NODE_ENV}.json` - **git-ignored** (and excluded from the Docker build context) personal overrides; put a MapProxy token here, e.g. `config/local-development.json` for `npm run start:dev`.
-4. Environment variables, mapped in `config/custom-environment-variables.json` (names below; unchanged for Helm, plus the BFF's `ACCESS_TOKEN_*`). An **empty** variable does not override (node-config semantics).
+4. Environment variables, mapped in `config/custom-environment-variables.json` (names below; unchanged for Helm, plus the BFF's `ACCESS_TOKEN_*`). An **empty** variable does not override (node-config semantics), so `RASTER_CATALOG_URL=''` or `MAP_SERVER_URL=''` (the Helm defaults) leaves the `default.json` placeholder in effect. The placeholders do not normally lead to a real service, so catalog layers come back `UNRESOLVED`. The service still starts, and external layers are not affected.
 
 `CONFIG_OFFLINE_MODE` only decides whether the boilerplate settings are *also* fetched from a remote config server; the local files and env overrides above apply in both modes. It defaults to `true`, and nothing (start script, launch configuration or Helm template) forces it - exporting `CONFIG_OFFLINE_MODE=false` is enough to switch a local run or a deployment to online initialization. See [Configuration modes](#configuration-modes).
 
@@ -141,13 +141,13 @@ Read in [src/common/env.ts](src/common/env.ts) from the `@map-colonies/config` i
 | `configServer.url` | `CONFIG_SERVER_URL` | `http://config-server/api` | Config manager API base, **including `/api`** (the service appends `/config`). See [Config-server URL](#config-server-url). |
 | `configServer.configName` | `CONFIG_BASEMAPS_NAME` | `basemaps` | `configName` of the Basemaps document in config-server. |
 | `configServer.schemaId` | `CONFIG_BASEMAPS_SCHEMA_ID` | `https://mapcolonies.com/common/basemaps/v1` | config-server `schemaId` for that document, defined in `@map-colonies/schemas` (see [Config-server schema](#config-server-schema)). |
-| `mapServer.url` | `MAP_SERVER_URL` | integration MapProxy (`''` in production/test) | Raster MapProxy base URL. `/wmts/1.0.0/WMTSCapabilities.xml` is appended unless already present; an existing query string is kept. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
+| `mapServer.url` | `MAP_SERVER_URL` | `http://mapproxy` (placeholder) | Raster MapProxy base URL. `/wmts/1.0.0/WMTSCapabilities.xml` is appended unless already present; an existing query string is kept. While it is not set to a reachable MapProxy, catalog layers come back `UNRESOLVED` on reads and import validation, and creating or updating a basemap that has any returns `502`. The request times out after 8 seconds. |
 | `mapServer.exposureType` | - | `ROUTE` | `ROUTE` or `SERVICE`, as the BFF's `mapServices.raster.exposureType`. The token is only sent to a `ROUTE`. |
 | `rasterCatalog.exposureType` | - | `ROUTE` | `ROUTE` or `SERVICE`, as the BFF's `csw.raster.exposureType`. The token is only sent to a `ROUTE`. |
 | `accessToken.attributeName` | `ACCESS_TOKEN_ATTRIBUTE_NAME` | `token` | Same as the BFF. |
 | `accessToken.injectionType` | `ACCESS_TOKEN_INJECTION_TYPE` | `queryParam` | `queryParam` or `header` (case-insensitive), same as the BFF. As in the BFF, PyCSW requests support both; WMTS capabilities requests support only `queryParam` (`header` logs a warning and sends no token to MapProxy). |
 | `accessToken.tokenValue` | `ACCESS_TOKEN_TOKEN_VALUE` | `''` | MapProxy token. Empty = unauthenticated requests. Never commit it; it is redacted from MapProxy and PyCSW client logs and errors. |
-| `rasterCatalog.url` | `RASTER_CATALOG_URL` | integration PyCSW (`''` in production/test) | Raster PyCSW base URL. If empty or unreachable, catalog layers come back `UNRESOLVED`. |
+| `rasterCatalog.url` | `RASTER_CATALOG_URL` | `http://raster-catalog` (placeholder) | Raster PyCSW base URL. While it is not set to a reachable PyCSW, catalog layers come back `UNRESOLVED` on reads and import validation, and creating or updating a basemap that has any returns `502`. Each request times out after 8 seconds. |
 | `uploadLimits.maxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | `2097152` (2 MiB) | Max import package size, enforced by the multipart parser on `POST /basemaps/import/validate`. This service is the only one that enforces it. |
 | - | `FALLBACK_MODE` | unset (off) | **Raw environment variable only (not a config file key).** `true` turns on [fallback mode](#fallback-mode). Only the exact values `true` and `false` are accepted; any other value fails startup. Exposed in the Helm chart, disabled by default. Unrelated to `CONFIG_OFFLINE_MODE`. |
 | `fallback.storagePath` | `FALLBACK_STORAGE_PATH` | none | Where [fallback mode](#fallback-mode) persists its local JSON file. The whole `fallback` section is optional and absent from `default.json`: it is only needed (and only read) when `FALLBACK_MODE=true`. If you do provide it, both `storagePath` and `basemaps` are required. |
@@ -269,7 +269,7 @@ Full contract: [openapi3.yaml](openapi3.yaml), served at `/docs/api/`. All route
 | `GET` | `/basemaps/{basemapId}/export` | Download a portable ZIP (`basemap.json` + thumbnail) | `200` |
 | `POST` | `/basemaps/import/validate` | Validate an export ZIP (`multipart/form-data`, field `package`). Persists nothing. | `200` |
 
-Errors are JSON `{ "message": "..." }`: `400` validation, `404` unknown id, `502` config-server or thumbnail download failure (`UpstreamServiceError`). Request shape is validated by `express-openapi-validator` before any handler runs.
+Errors are JSON `{ "message": "..." }`: `400` validation (including a catalog layer that is missing from the raster catalog or has no matching layer in MapProxy), `404` unknown id, `502` config-server, PyCSW, MapProxy or thumbnail download failure (`UpstreamServiceError`). With `NODE_ENV=production`, 5xx messages are replaced by `Internal Server Error`, except the MapProxy one on create and update, which names the problem and the affected layers. Request shape is validated by `express-openapi-validator` before any handler runs.
 
 Liveness: `GET /liveness` (served at the root, outside `/basemaps`).
 
@@ -334,7 +334,7 @@ Input (accepted by `POST`/`PUT`, and what is persisted/exported) and output (ret
 
 A catalog layer is resolved only when all of these hold:
 
-1. The Raster Catalog returns a record for `uniqueness` (a real PyCSW lookup via `HttpRasterCatalogClient`; `null` if `RASTER_CATALOG_URL` is empty or unreachable).
+1. The Raster Catalog returns a record for `uniqueness` (a real PyCSW lookup via `HttpRasterCatalogClient`; the lookup fails if PyCSW is not configured or unreachable).
 2. The record has a `WMTS` link with a `name`.
 3. The map server's WMTS capabilities contain a layer whose `ows:Identifier` equals that link name.
 
@@ -588,7 +588,7 @@ npm run helm-uninstall
 | `env.{configName,configVersion,configOfflineMode}` | `CONFIG_NAME`, `CONFIG_VERSION`, `CONFIG_OFFLINE_MODE` | `@map-colonies/config` bootstrap. `configOfflineMode` defaults to `true`; `--set env.configOfflineMode=false` (or the same key in a values file) renders `CONFIG_OFFLINE_MODE: "false"` and initializes from config-server, which then needs the `basemap-management` document to exist there. The template quotes the value as-is - no `default` function, which would swallow an explicit `false`. |
 | `env.{basemapsConfigName,basemapsConfigSchemaId}` | `CONFIG_BASEMAPS_NAME`, `CONFIG_BASEMAPS_SCHEMA_ID` | Basemaps document. |
 | `env.mapServerUrl` | `MAP_SERVER_URL` | Set it, or catalog layers stay unresolved. |
-| `env.rasterCatalogUrl` | `RASTER_CATALOG_URL` | Set to the Raster PyCSW endpoint to resolve real catalog layers; empty or unreachable leaves them unresolved. |
+| `env.rasterCatalogUrl` | `RASTER_CATALOG_URL` | Set to the Raster PyCSW endpoint to resolve real catalog layers. Empty keeps the `default.json` placeholder, which leaves them unresolved. |
 | `env.uploadMaxSizeBytes` | `UPLOAD_MAX_SIZE_BYTES` | |
 | `env.{requestPayloadLimit,responseCompressionEnabled}` | `REQUEST_PAYLOAD_LIMIT`, `RESPONSE_COMPRESSION_ENABLED` | Rendered only when `global.configManagment.enabled` is false. |
 | `env.{logLevel,logPrettyPrintEnabled}` | `LOG_LEVEL`, `LOG_PRETTY_PRINT_ENABLED` | Rendered by `helm-common`. |
@@ -733,6 +733,6 @@ Troubleshooting:
 | --- | --- |
 | `502` on every `/basemaps` call | config-server unreachable or returned an error. Check `CONFIG_SERVER_URL` (must end in `/api`). |
 | `GET /basemaps` unexpectedly returns an empty list and writes fail with `502` | `CONFIG_SERVER_URL` ends in `/api/api`, so BMM requests `/api/api/config`, which answers `404`. Use a single `/api`, see [Config-server URL](#config-server-url). |
-| All catalog layers have `status: 'UNRESOLVED'` | Expected if `RASTER_CATALOG_URL` is empty. Otherwise check `RASTER_CATALOG_URL`, `MAP_SERVER_URL`, and the warn/error logs from `CatalogResourceResolver`/`HttpRasterCatalogClient`. |
+| All catalog layers have `status: 'UNRESOLVED'` | Expected if `RASTER_CATALOG_URL` or `MAP_SERVER_URL` is not set. Otherwise check `RASTER_CATALOG_URL`, `MAP_SERVER_URL`, and the warn/error logs from `CatalogResourceResolver`/`HttpRasterCatalogClient`. |
 | Export returns `502` | The stored thumbnail URL cannot be fetched (e.g. data-service unreachable). |
 | `config not initialized` / config schema errors at startup | Run with `npm run start:dev`, or provide `CONFIG_SERVER_URL`, `CONFIG_NAME`, `CONFIG_VERSION`. |

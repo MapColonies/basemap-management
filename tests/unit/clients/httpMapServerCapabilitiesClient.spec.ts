@@ -3,8 +3,9 @@ import type { AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { jsLogger, type Logger } from '@map-colonies/js-logger';
-import { describe, afterAll, beforeAll, beforeEach, it, expect, vi } from 'vitest';
+import { describe, afterAll, afterEach, beforeAll, beforeEach, it, expect, vi } from 'vitest';
 import { HttpMapServerCapabilitiesClient } from '@src/clients/mapServer/httpMapServerCapabilitiesClient';
 import type { IBasemapManagementEnv } from '@src/common/env';
 
@@ -54,12 +55,13 @@ describe('HttpMapServerCapabilitiesClient', () => {
   let baseUrl: string;
   let requestedPaths: string[];
   let responseStatus: number;
+  let responseBody: string;
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       requestedPaths.push(req.url ?? '');
       res.writeHead(responseStatus, { 'Content-Type': 'text/xml' });
-      res.end(responseStatus === 200 ? XML : '');
+      res.end(responseStatus === 200 ? responseBody : '');
     });
     await new Promise<void>((resolve) => server.listen(0, resolve));
     const { port } = server.address() as AddressInfo;
@@ -69,6 +71,7 @@ describe('HttpMapServerCapabilitiesClient', () => {
   beforeEach(() => {
     requestedPaths = [];
     responseStatus = 200;
+    responseBody = XML;
   });
 
   afterAll(async () => {
@@ -135,8 +138,12 @@ describe('HttpMapServerCapabilitiesClient', () => {
 
       const error = (await client.getCapabilities().catch((err: unknown) => err)) as Error;
 
-      expect(error).toBeInstanceOf(Error);
-      expect(`${error.message}\n${error.stack}\n${JSON.stringify(error)}`).not.toContain(TOKEN);
+      expect(error).toMatchObject({
+        statusCode: 502,
+        message: 'MapProxy capabilities could not be retrieved',
+        cause: { message: expect.stringContaining(`status code ${status}`) as unknown },
+      });
+      expect(inspect(error)).not.toContain(TOKEN);
       expect(requestedPaths).toEqual([`/wmts/1.0.0/WMTSCapabilities.xml?token=${TOKEN}`]);
 
       await vi.waitFor(() => expect(output()).toContain(expectedLog));
@@ -148,7 +155,10 @@ describe('HttpMapServerCapabilitiesClient', () => {
       const { logger, output } = await capturingLogger();
       const client = new HttpMapServerCapabilitiesClient(envWith('http://127.0.0.1:1', { tokenValue: TOKEN }), logger);
 
-      await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
+      await expect(client.getCapabilities()).rejects.toMatchObject({
+        statusCode: 502,
+        cause: { message: expect.stringContaining('ECONNREFUSED') as unknown },
+      });
 
       await vi.waitFor(() => expect(output()).toContain('Internal Server Error'));
 
@@ -156,22 +166,94 @@ describe('HttpMapServerCapabilitiesClient', () => {
     });
   });
 
-  it('should throw on a non-ok response', async () => {
-    responseStatus = 503;
-    const client = new HttpMapServerCapabilitiesClient(envWith(baseUrl), await jsLogger({ enabled: false }));
+  describe('timeout', () => {
+    let stallingServer: http.Server;
+    let stallingUrl: string;
+    let stall: (res: http.ServerResponse) => void;
+    let requestCount: number;
 
-    await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
+    beforeEach(async () => {
+      requestCount = 0;
+      stallingServer = http.createServer((_req, res) => {
+        requestCount += 1;
+        stall(res);
+      });
+      await new Promise<void>((resolve) => stallingServer.listen(0, '127.0.0.1', resolve));
+      stallingUrl = `http://127.0.0.1:${(stallingServer.address() as AddressInfo).port}`;
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      stallingServer.closeAllConnections();
+      await new Promise<void>((resolve) => stallingServer.close(() => resolve()));
+    });
+
+    const stalls: [string, (res: http.ServerResponse) => void][] = [
+      ['no response arrives', (): void => undefined],
+      ['the response body stalls', (res): void => void res.writeHead(200).write('<Capabilities>')],
+      [
+        'the response body keeps arriving too slowly',
+        (res): void => {
+          const interval = setInterval(() => res.write(' '), 10);
+          res.on('close', () => clearInterval(interval));
+        },
+      ],
+    ];
+
+    it.each(stalls)('should time out once, without retrying or exposing the token, when %s', async (_reason, stallResponse) => {
+      stall = stallResponse;
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(500));
+      const { logger, output } = await capturingLogger();
+      const client = new HttpMapServerCapabilitiesClient(envWith(stallingUrl, { tokenValue: TOKEN }), logger);
+
+      const error = (await client.getCapabilities().catch((err: unknown) => err)) as Error;
+
+      expect(error).toMatchObject({ statusCode: 502, message: 'MapProxy capabilities request timed out after 8000 ms' });
+      expect(timeoutSpy).toHaveBeenCalledExactlyOnceWith(8000);
+      expect(requestCount).toBe(1);
+
+      await vi.waitFor(() => expect(output()).toContain('canceled'));
+
+      expect(`${error.stack}${output()}`).not.toContain(TOKEN);
+    });
+
+    it('should give every request its own time limit', async () => {
+      stall = (res): void => void setTimeout(() => res.end(XML), 200);
+      const expired = AbortSignal.abort();
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      vi.spyOn(AbortSignal, 'timeout')
+        .mockImplementationOnce((ms) => timeout(ms))
+        .mockImplementationOnce(() => expired);
+      const client = new HttpMapServerCapabilitiesClient(envWith(stallingUrl), await jsLogger({ enabled: false }));
+
+      const results = await Promise.allSettled([client.getCapabilities(), client.getCapabilities()]);
+
+      expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+      await expect(client.getCapabilities()).resolves.toHaveLength(1);
+    });
   });
 
-  it('should throw when the request itself fails', async () => {
-    const client = new HttpMapServerCapabilitiesClient(envWith('http://127.0.0.1:1'), await jsLogger({ enabled: false }));
+  it.each([
+    ['an empty body', '', 'MapProxy returned no usable WMTS capabilities'],
+    ['an HTML page', '<html><body>Login</body></html>', 'MapProxy returned no usable WMTS capabilities'],
+    ['an exception report', '<ExceptionReport><Exception/></ExceptionReport>', 'MapProxy returned no usable WMTS capabilities'],
+    [
+      'only invalid layers',
+      '<Capabilities><Contents><Layer><ows:Identifier>a</ows:Identifier></Layer></Contents></Capabilities>',
+      'MapProxy returned no usable WMTS capabilities',
+    ],
+    ['malformed XML', '<Capabilities><unclosed', 'MapProxy capabilities could not be retrieved'],
+  ])('should fail as an upstream error on a successful response with %s', async (_case, body, message) => {
+    responseBody = body;
+    const client = new HttpMapServerCapabilitiesClient(envWith(baseUrl), await jsLogger({ enabled: false }));
 
-    await expect(client.getCapabilities()).rejects.toMatchObject({ status: 500 });
+    await expect(client.getCapabilities()).rejects.toMatchObject({ statusCode: 502, message });
   });
 
   it('should keep failing (not throwing at construction) when no URL is configured', async () => {
     const client = new HttpMapServerCapabilitiesClient(envWith(''), await jsLogger({ enabled: false }));
 
-    await expect(client.getCapabilities()).rejects.toBeDefined();
+    await expect(client.getCapabilities()).rejects.toMatchObject({ statusCode: 502 });
   });
 });
